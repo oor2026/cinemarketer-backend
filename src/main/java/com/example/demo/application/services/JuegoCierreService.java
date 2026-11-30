@@ -18,12 +18,13 @@ import java.util.*;
  * Flujo del cierre:
  * 1. La campaña cierra sola (CERRADA) al llegar la fecha de cierre.
  * 2. El admin revisa el ranking y, si hace falta, descalifica a alguien.
- * 3. "Proponer ganadores" toma el 1° como ganador y los siguientes como
- *    suplentes (PROPUESTO). Se puede volver a proponer las veces que haga falta.
- * 4. "Publicar ganadores": la campaña pasa a PUBLICADA, el ganador queda
- *    NOTIFICADO con su plazo para reclamar y los suplentes EN_ESPERA.
- * 5. Si el plazo vence sin reclamo, el premio pasa solo al siguiente suplente
- *    (tarea programada cada hora). El admin también puede pasarlo a mano.
+ * 3. "Proponer ganadores" toma los primeros N como ganadores (N = cantidad de
+ *    ganadores de la campaña) y los siguientes como suplentes (PROPUESTO).
+ *    Se puede volver a proponer las veces que haga falta.
+ * 4. "Publicar ganadores": la campaña pasa a PUBLICADA, los ganadores quedan
+ *    NOTIFICADOS con su plazo para reclamar y los suplentes EN_ESPERA.
+ * 5. Si un ganador no reclama a tiempo, su premio pasa solo al primer suplente
+ *    en espera (tarea programada cada hora). El admin también puede pasarlo a mano.
  */
 @Service
 public class JuegoCierreService {
@@ -148,7 +149,7 @@ public class JuegoCierreService {
         }
         List<Fila> elegibles = rankingService.calcular(c.getId()).stream()
                 .filter(f -> !f.descalificado() && f.aciertos() > 0)
-                .limit(ganadores(c) + c.getCantidadSuplentes())
+                .limit(c.esClasificacion() ? ganadores(c) : ganadores(c) + c.getCantidadSuplentes())
                 .toList();
         if (elegibles.isEmpty()) throw new JuegoException(409, "No hay participantes con aciertos");
 
@@ -160,7 +161,8 @@ public class JuegoCierreService {
             g.setCampaniaId(c.getId());
             g.setParticipanteId(f.participanteId());
             g.setPuesto(puesto);
-            g.setRol(puesto <= ganadores(c) ? JuegoGanador.GANADOR : JuegoGanador.SUPLENTE);
+            g.setRol(c.esClasificacion() ? JuegoGanador.CLASIFICADO
+                    : puesto <= ganadores(c) ? JuegoGanador.GANADOR : JuegoGanador.SUPLENTE);
             g.setEstado(JuegoGanador.PROPUESTO);
             g.setCreatedAt(ahora);
             ganadorRepository.save(g);
@@ -181,7 +183,9 @@ public class JuegoCierreService {
 
         LocalDateTime ahora = adminService.ahora();
         for (JuegoGanador g : lista) {
-            if (JuegoGanador.GANADOR.equals(g.getRol())) {
+            if (JuegoGanador.CLASIFICADO.equals(g.getRol())) {
+                notificarClasificado(c, g, ahora);
+            } else if (JuegoGanador.GANADOR.equals(g.getRol())) {
                 notificar(c, g, ahora);
             } else {
                 g.setEstado(JuegoGanador.EN_ESPERA);
@@ -196,6 +200,7 @@ public class JuegoCierreService {
     @Transactional
     public Cierre marcarEntregado(Long ganadorId) {
         JuegoGanador g = buscarGanador(ganadorId);
+        exigirNoClasificado(g);
         if (!JuegoGanador.NOTIFICADO.equals(g.getEstado()) && !JuegoGanador.RECLAMADO.equals(g.getEstado())) {
             throw new JuegoException(409, "Solo se entrega un premio notificado o reclamado");
         }
@@ -209,6 +214,7 @@ public class JuegoCierreService {
     @Transactional
     public Cierre pasarAlSuplente(Long ganadorId, MotivoRequest req) {
         JuegoGanador g = buscarGanador(ganadorId);
+        exigirNoClasificado(g);
         if (!JuegoGanador.NOTIFICADO.equals(g.getEstado()) && !JuegoGanador.RECLAMADO.equals(g.getEstado())) {
             throw new JuegoException(409, "Solo se pasa al suplente el premio de quien lo tiene ahora");
         }
@@ -265,6 +271,24 @@ public class JuegoCierreService {
         ganadorRepository.save(g);
         Contacto k = participanteService.contacto(g.getParticipanteId());
         if (k != null) avisos.premioGanado(c, k, g);
+    }
+
+    // Clasificado: queda marcado, sin plazo para reclamar (el sorteo final lo hace el organizador).
+    // El mail sale solo si la campaña lo tiene activado.
+    private void notificarClasificado(JuegoCampania c, JuegoGanador g, LocalDateTime ahora) {
+        g.setEstado(JuegoGanador.NOTIFICADO);
+        g.setNotificadoAt(ahora);
+        g.setReclamarHasta(null);
+        ganadorRepository.save(g);
+        if (!Boolean.TRUE.equals(c.getAvisarClasificados())) return;
+        Contacto k = participanteService.contacto(g.getParticipanteId());
+        if (k != null) avisos.clasificado(c, k, g);
+    }
+
+    private static void exigirNoClasificado(JuegoGanador g) {
+        if (JuegoGanador.CLASIFICADO.equals(g.getRol())) {
+            throw new JuegoException(409, "Los clasificados no tienen premio propio: el sorteo final lo hace el organizador");
+        }
     }
 
     private void borrarPropuesta(JuegoCampania c) {

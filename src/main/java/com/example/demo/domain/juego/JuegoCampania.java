@@ -19,6 +19,10 @@ public class JuegoCampania {
     public static final String MODO_CINEMARKETER = "CINEMARKETER";
     public static final String MODO_SIN_REGISTRO = "SIN_REGISTRO";
 
+    // Pieza "Resultado": qué pasa con los primeros del ranking.
+    public static final String RESULTADO_PREMIO = "PREMIO";               // ganadores directos + suplentes
+    public static final String RESULTADO_CLASIFICACION = "CLASIFICACION"; // clasifican a un sorteo final (manual)
+
     public static final String BORRADOR = "BORRADOR";
     public static final String PROGRAMADA = "PROGRAMADA";
     public static final String ACTIVA = "ACTIVA";
@@ -67,7 +71,16 @@ public class JuegoCampania {
     @Column(name = "reward_id")
     private Long rewardId;
 
-    // Cuántos se llevan el premio: los primeros N del ranking.
+    // PREMIO: los primeros N ganan y hay suplentes.
+    // CLASIFICACION: los primeros N clasifican a un sorteo final que hace el organizador (sin suplentes).
+    @Column(name = "modo_resultado", nullable = false, length = 20)
+    private String modoResultado = RESULTADO_PREMIO;
+
+    // Solo CLASIFICACION: si al publicar se manda el mail "¡Clasificaste!". Por defecto, no.
+    @Column(name = "avisar_clasificados", nullable = false)
+    private Boolean avisarClasificados = false;
+
+    // Cuántos ganan (PREMIO) o cuántos clasifican (CLASIFICACION): los primeros N del ranking.
     @Column(name = "cantidad_ganadores", nullable = false)
     private Integer cantidadGanadores = 1;
 
@@ -178,6 +191,12 @@ public class JuegoCampania {
     public Boolean getPedirNovedades() { return pedirNovedades; }
     public void setPedirNovedades(Boolean pedirNovedades) { this.pedirNovedades = pedirNovedades; }
     public boolean sinRegistro() { return MODO_SIN_REGISTRO.equals(modoAcceso); }
+
+    public String getModoResultado() { return modoResultado; }
+    public void setModoResultado(String modoResultado) { this.modoResultado = modoResultado; }
+    public boolean esClasificacion() { return RESULTADO_CLASIFICACION.equals(modoResultado); }
+    public Boolean getAvisarClasificados() { return avisarClasificados; }
+    public void setAvisarClasificados(Boolean avisarClasificados) { this.avisarClasificados = avisarClasificados; }
 
     public Boolean getLandingOculta() { return landingOculta; }
     public void setLandingOculta(Boolean landingOculta) { this.landingOculta = landingOculta; }

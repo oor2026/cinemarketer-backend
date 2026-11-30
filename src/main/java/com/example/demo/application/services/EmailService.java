@@ -345,6 +345,21 @@ public class EmailService {
         sendHtml(to, "Cinemarketer - " + (esSuplente ? "¡El premio ahora es tuyo!" : "¡Ganaste la trivia!"), body);
     }
 
+    /** Campañas de clasificación: quedó entre los primeros N y participa del sorteo final. */
+    public void sendJuegoClasificadoEmail(String to, String userName, String campania, String premio,
+                                          Integer puesto, Integer clasificados, String slug) {
+        String url = frontendUrl + "/actividad?c=" + java.net.URLEncoder.encode(slug == null ? "" : slug, java.nio.charset.StandardCharsets.UTF_8);
+        String body = saludo(userName) +
+                "<p style='font-size:18px;font-weight:bold;color:#e23232;'>¡Clasificaste al sorteo final!</p>" +
+                "<p>Terminaste en el puesto <strong>" + (puesto == null ? "-" : puesto) + "</strong> de <strong>" + esc(campania) + "</strong>" +
+                (clasificados == null ? "" : " y quedaste entre los " + clasificados + " clasificados") + ".</p>" +
+                cajaPremio(premio) +
+                "<p>El sorteo final lo hace el organizador entre todos los clasificados. Si salís sorteado/a, te van a escribir a este mail.</p>" +
+                btn(url, "Ver la lista de clasificados") +
+                "<p style='font-size:13px;color:#888888;'>La fecha y la forma del sorteo están en las bases y condiciones de la actividad.</p>";
+        sendHtml(to, "Cinemarketer - ¡Clasificaste al sorteo final!", body);
+    }
+
     /** Al ganador, cuando toca "Reclamar premio": le confirmamos y le contamos cómo sigue. */
     public void sendJuegoPremioReclamadoEmail(String to, String userName, String campania, String premio, boolean conCuenta) {
         String body = saludo(userName) +

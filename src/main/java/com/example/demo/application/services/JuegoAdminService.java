@@ -76,7 +76,36 @@ public class JuegoAdminService {
                                   String basesCondiciones, String fondoUrl, String colorAcento,
                                   String premioDescripcion,
                                   String modoAcceso, Boolean pedirNovedades,
-                                  Integer cantidadGanadores) {
+                                  Integer cantidadGanadores, String modoResultado,
+                                  Boolean avisarClasificados) {
+
+        // Sin el aviso a clasificados (pedidos viejos): se mantiene el actual.
+        public CampaniaRequest(String nombre, String slug, String bajada,
+                               LocalDateTime inicio, LocalDateTime cierre,
+                               Integer preguntasPorDia, Integer segundosPorPregunta,
+                               String premioTexto, String premioImagenUrl, Long rewardId,
+                               Integer cantidadSuplentes, Integer diasParaReclamar,
+                               String basesCondiciones, String fondoUrl, String colorAcento,
+                               String premioDescripcion, String modoAcceso, Boolean pedirNovedades,
+                               Integer cantidadGanadores, String modoResultado) {
+            this(nombre, slug, bajada, inicio, cierre, preguntasPorDia, segundosPorPregunta, premioTexto,
+                    premioImagenUrl, rewardId, cantidadSuplentes, diasParaReclamar, basesCondiciones, fondoUrl,
+                    colorAcento, premioDescripcion, modoAcceso, pedirNovedades, cantidadGanadores, modoResultado, null);
+        }
+
+        // Sin el modo de resultado (pedidos viejos): se mantiene el actual.
+        public CampaniaRequest(String nombre, String slug, String bajada,
+                               LocalDateTime inicio, LocalDateTime cierre,
+                               Integer preguntasPorDia, Integer segundosPorPregunta,
+                               String premioTexto, String premioImagenUrl, Long rewardId,
+                               Integer cantidadSuplentes, Integer diasParaReclamar,
+                               String basesCondiciones, String fondoUrl, String colorAcento,
+                               String premioDescripcion, String modoAcceso, Boolean pedirNovedades,
+                               Integer cantidadGanadores) {
+            this(nombre, slug, bajada, inicio, cierre, preguntasPorDia, segundosPorPregunta, premioTexto,
+                    premioImagenUrl, rewardId, cantidadSuplentes, diasParaReclamar, basesCondiciones, fondoUrl,
+                    colorAcento, premioDescripcion, modoAcceso, pedirNovedades, cantidadGanadores, null, null);
+        }
 
         // Sin la cantidad de ganadores (pedidos viejos): se mantiene la actual.
         public CampaniaRequest(String nombre, String slug, String bajada,
@@ -192,6 +221,8 @@ public class JuegoAdminService {
         c.setSlug(slugValido(req.slug(), req.nombre(), null));
         validarModoAcceso(req.modoAcceso());
         if (req.modoAcceso() != null) c.setModoAcceso(req.modoAcceso());
+        validarResultado(c, req);
+        if (req.modoResultado() != null) c.setModoResultado(req.modoResultado());
         aplicarEstructura(c, req);
         aplicarPresentacion(c, req);
         return campaniaRepository.save(c);
@@ -242,11 +273,16 @@ public class JuegoAdminService {
             }
             c.setModoAcceso(req.modoAcceso());
         }
-        // Con la campaña cerrada ya se arma (o se publicó) la lista de ganadores.
-        if (req.cantidadGanadores() != null && !req.cantidadGanadores().equals(c.getCantidadGanadores())
-                && (JuegoCampania.CERRADA.equals(c.getEstado()) || JuegoCampania.PUBLICADA.equals(c.getEstado()))) {
-            throw conflicto("La cantidad de ganadores no se cambia con la campaña cerrada");
+        // Con la campaña cerrada ya se arma (o se publicó) la lista de ganadores o clasificados.
+        boolean cerrada = JuegoCampania.CERRADA.equals(c.getEstado()) || JuegoCampania.PUBLICADA.equals(c.getEstado());
+        if (cerrada && req.cantidadGanadores() != null && !req.cantidadGanadores().equals(c.getCantidadGanadores())) {
+            throw conflicto("La cantidad de ganadores o clasificados no se cambia con la campaña cerrada");
         }
+        if (cerrada && req.modoResultado() != null && !req.modoResultado().equals(c.getModoResultado())) {
+            throw conflicto("El resultado (ganadores o clasificación) no se cambia con la campaña cerrada");
+        }
+        validarResultado(c, req);
+        if (req.modoResultado() != null) c.setModoResultado(req.modoResultado());
         aplicarPresentacion(c, req);
         return campaniaRepository.save(c);
     }
@@ -604,11 +640,23 @@ public class JuegoAdminService {
         largo(req.premioDescripcion(), 3000, "La descripción del premio");
         urlValida(req.premioImagenUrl(), "La imagen del premio");
         urlValida(req.fondoUrl(), "El fondo");
-        if (req.cantidadGanadores() != null) entre(req.cantidadGanadores(), 1, 20, "La cantidad de ganadores");
+        if (req.cantidadGanadores() != null) entre(req.cantidadGanadores(), 1, 200, "La cantidad de ganadores o clasificados");
         if (req.cantidadSuplentes() != null) entre(req.cantidadSuplentes(), 0, 5, "La cantidad de suplentes");
         if (req.diasParaReclamar() != null) entre(req.diasParaReclamar(), 1, 60, "Los días para reclamar");
         String color = limpio(req.colorAcento());
         if (color != null && !color.matches("#[0-9a-fA-F]{6}")) throw invalido("El color tiene que tener el formato #RRGGBB");
+    }
+
+    // Ganadores directos: de 1 a 20. Clasificados a un sorteo final: de 1 a 200.
+    private static void validarResultado(JuegoCampania c, CampaniaRequest req) {
+        String modo = req.modoResultado() != null ? req.modoResultado() : c.getModoResultado();
+        if (!JuegoCampania.RESULTADO_PREMIO.equals(modo) && !JuegoCampania.RESULTADO_CLASIFICACION.equals(modo)) {
+            throw invalido("Resultado desconocido: tiene que ser ganadores o clasificación");
+        }
+        Integer n = req.cantidadGanadores() != null ? req.cantidadGanadores() : c.getCantidadGanadores();
+        if (JuegoCampania.RESULTADO_PREMIO.equals(modo) && n != null && n > 20) {
+            throw invalido("Con ganadores directos, la cantidad va de 1 a 20");
+        }
     }
 
     private static void validarModoAcceso(String modo) {
@@ -631,6 +679,7 @@ public class JuegoAdminService {
         c.setPremioImagenUrl(urlValida(req.premioImagenUrl(), "La imagen del premio"));
         c.setRewardId(req.rewardId());
         if (req.cantidadGanadores() != null) c.setCantidadGanadores(req.cantidadGanadores());
+        if (req.avisarClasificados() != null) c.setAvisarClasificados(req.avisarClasificados());
         if (req.cantidadSuplentes() != null) c.setCantidadSuplentes(req.cantidadSuplentes());
         if (req.diasParaReclamar() != null) c.setDiasParaReclamar(req.diasParaReclamar());
         c.setBasesCondiciones(limpio(req.basesCondiciones()));
