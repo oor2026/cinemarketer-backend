@@ -125,6 +125,31 @@ public class SubscriptionController {
         }
     }
 
+    /**
+     * POST /api/subscriptions/checkout-anual
+     * Pago único de Premium por 1 año. Devuelve el link de Mercado Pago.
+     */
+    @PostMapping("/checkout-anual")
+    public ResponseEntity<?> checkoutAnual(@AuthenticationPrincipal UserDetails userDetails) {
+        User user = getAuthenticatedUser(userDetails);
+
+        Optional<UserSubscription> existing = userSubscriptionRepository
+                .findByUserIdAndStatusAndPlanName(user.getId(), SubscriptionStatus.ACTIVE, "Premium");
+
+        if (existing.isPresent() && existing.get().isActive() && existing.get().getMpPreapprovalId() != null) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error",
+                    "Tenés una suscripción mensual activa. Cancelala desde Mi Cuenta y después podés pasar al plan anual; "
+                            + "mantenés el acceso hasta el fin del período pagado."));
+        }
+
+        try {
+            return ResponseEntity.ok(mercadoPagoService.createAnnualCheckout(user));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "No pudimos iniciar el pago: " + e.getMessage()));
+        }
+    }
+
     private User getAuthenticatedUser(UserDetails userDetails) {
         return userRepository.findByEmail(userDetails.getUsername())
                 .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));

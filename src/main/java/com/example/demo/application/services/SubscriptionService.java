@@ -190,6 +190,11 @@ public class SubscriptionService {
             String preapprovalId = (String) paymentData.get("preapprovalId");
 
             if (preapprovalId == null) {
+                String ref = (String) paymentData.get("externalReference");
+                if (ref != null && ref.startsWith(REF_PREMIUM_ANUAL)) {
+                    procesarPagoPremiumAnual(paymentId, paymentData, pagoExistente.orElse(null));
+                    return;
+                }
                 log.warn("⚠️ Pago {} sin preapprovalId", paymentId);
                 return;
             }
@@ -287,6 +292,83 @@ public class SubscriptionService {
         } catch (Exception e) {
             log.error("❌ Error procesando webhook pago {}: {}", paymentId, e.getMessage());
         }
+    }
+
+    // ==============================================
+    // PAGO ÚNICO — PREMIUM POR 1 AÑO
+    // ==============================================
+
+    private static final String REF_PREMIUM_ANUAL = "PREMIUM_ANUAL:";
+
+    private void procesarPagoPremiumAnual(String paymentId, Map<String, Object> paymentData,
+                                          SubscriptionPayment pagoExistente) {
+        String status = (String) paymentData.get("status");
+        if (!"approved".equals(status)) {
+            log.info("ℹ️ Pago anual {} en estado '{}': el año se otorga cuando llegue aprobado.", paymentId, status);
+            return;
+        }
+
+        Long userId;
+        try {
+            String ref = (String) paymentData.get("externalReference");
+            userId = Long.parseLong(ref.substring(REF_PREMIUM_ANUAL.length()));
+        } catch (Exception e) {
+            log.error("❌ Pago anual {} con referencia inválida: {}", paymentId, paymentData.get("externalReference"));
+            return;
+        }
+
+        User user = userRepository.findById(userId).orElse(null);
+        SubscriptionPlan plan = subscriptionPlanRepository.findByNameAndActiveTrue("Premium").orElse(null);
+        if (user == null || plan == null) {
+            log.error("❌ Pago anual {}: usuario {} o plan Premium no encontrado", paymentId, userId);
+            return;
+        }
+
+        UserSubscription sub = userSubscriptionRepository
+                .findByUserIdAndStatusAndPlanName(userId, SubscriptionStatus.ACTIVE, "Premium")
+                .orElse(null);
+        if (sub != null && sub.getMpPreapprovalId() != null) {
+            // El endpoint de checkout lo bloquea, así que solo pasa si el usuario
+            // se suscribió al plan mensual después de abrir el pago anual.
+            log.error("🚨 REVISAR A MANO: pago anual {} aprobado, pero {} tiene una suscripción mensual recurrente activa.",
+                    paymentId, user.getEmail());
+            return;
+        }
+
+        LocalDateTime ahora = LocalDateTime.now();
+        LocalDateTime base = ahora;
+        if (sub != null && sub.getEndDate() != null && sub.getEndDate().isAfter(base)) base = sub.getEndDate();
+        if (user.getPremiumUntil() != null && user.getPremiumUntil().isAfter(base)) base = user.getPremiumUntil();
+        LocalDateTime fin = base.plusYears(1);
+
+        if (sub == null) {
+            sub = new UserSubscription();
+            sub.setUser(user);
+            sub.setPlan(plan);
+            sub.setStatus(SubscriptionStatus.ACTIVE);
+            sub.setStartDate(ahora);
+        }
+        sub.setEndDate(fin);
+        sub.setNextBillingDate(null);
+        sub.setLastPaymentStatus("approved");
+        sub.setLastPaymentDate(ahora);
+        sub = userSubscriptionRepository.save(sub);
+
+        SubscriptionPayment payment = (pagoExistente != null) ? pagoExistente : new SubscriptionPayment();
+        payment.setSubscription(sub);
+        payment.setMpPaymentId(paymentId);
+        payment.setStatus("approved");
+        payment.setAmount(paymentData.get("transactionAmount") != null
+                ? new BigDecimal(paymentData.get("transactionAmount").toString())
+                : BigDecimal.ZERO);
+        payment.setPaidAt(ahora);
+        subscriptionPaymentRepository.save(payment);
+
+        user.setPremium(true);
+        user.setPremiumUntil(fin);
+        userRepository.save(user);
+
+        log.info("✅ Pago anual aprobado — Premium hasta {} para: {}", fin, user.getEmail());
     }
 
     // ==============================================
