@@ -99,7 +99,11 @@ public class MercadoPagoService {
         body.put("external_reference", "PREMIUM_ANUAL:" + user.getId());
         body.put("payer", Map.of("email", user.getEmail()));
         body.put("back_urls", Map.of("success", volver, "failure", volver, "pending", volver));
-        body.put("auto_return", "approved");
+        // Mercado Pago solo acepta la redirección automática hacia direcciones https
+        // públicas. En local (localhost) la omitimos: el usuario ve un botón "Volver al sitio".
+        if (volver.startsWith("https://")) {
+            body.put("auto_return", "approved");
+        }
         body.put("notification_url", appBaseUrl + "/api/webhooks/mercadopago");
         body.put("statement_descriptor", "CINEMARKETER");
 
