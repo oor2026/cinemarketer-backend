@@ -16,6 +16,7 @@ public class JuegoGanador {
 
     public static final String GANADOR = "GANADOR";
     public static final String SUPLENTE = "SUPLENTE";
+    public static final String CLASIFICADO = "CLASIFICADO"; // campañas de clasificación: va al sorteo final
     public static final String PROPUESTO = "PROPUESTO";
     public static final String EN_ESPERA = "EN_ESPERA";
     public static final String NOTIFICADO = "NOTIFICADO";
@@ -37,7 +38,7 @@ public class JuegoGanador {
     @Column(nullable = false)
     private Integer puesto;
 
-    @Column(nullable = false, length = 10)
+    @Column(nullable = false, length = 15)
     private String rol;
 
     @Column(nullable = false, length = 15)

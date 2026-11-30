@@ -82,7 +82,8 @@ public class JuegoPublicoService {
                                   int cantidadSuplentes, int diasParaReclamar,
                                   String basesCondiciones, String fondoUrl, String colorAcento,
                                   String bannerMobileUrl, String fondoLateralUrl, String premioDescripcion,
-                                  String modoAcceso, boolean pedirNovedades, int cantidadGanadores) {}
+                                  String modoAcceso, boolean pedirNovedades, int cantidadGanadores,
+                                  String modoResultado) {}
 
     public record GanadorPublico(int puesto, String nombre, String avatar, String rol, boolean tienePremio) {}
 
@@ -153,7 +154,8 @@ public class JuegoPublicoService {
         MiPremio premio = ganadorRepository.findByCampaniaIdAndParticipanteId(c.getId(), yo.getId())
                 .filter(g -> !JuegoGanador.PROPUESTO.equals(g.getEstado()))
                 .map(g -> new MiPremio(g.getRol(), g.getEstado(), g.getReclamarHasta(),
-                        JuegoGanador.NOTIFICADO.equals(g.getEstado())
+                        !JuegoGanador.CLASIFICADO.equals(g.getRol())
+                                && JuegoGanador.NOTIFICADO.equals(g.getEstado())
                                 && g.getReclamarHasta() != null && !ahora.isAfter(g.getReclamarHasta())))
                 .orElse(null);
 
@@ -178,8 +180,8 @@ public class JuegoPublicoService {
             if (JuegoGanador.DESCARTADO.equals(g.getEstado())) continue;
             JuegoParticipante p = participantes.get(g.getParticipanteId());
             User u = p == null || p.getUserId() == null ? null : usuarios.get(p.getUserId());
-            boolean tienePremio = Set.of(JuegoGanador.NOTIFICADO, JuegoGanador.RECLAMADO, JuegoGanador.ENTREGADO)
-                    .contains(g.getEstado());
+            boolean tienePremio = !JuegoGanador.CLASIFICADO.equals(g.getRol())
+                    && Set.of(JuegoGanador.NOTIFICADO, JuegoGanador.RECLAMADO, JuegoGanador.ENTREGADO).contains(g.getEstado());
             salida.add(new GanadorPublico(g.getPuesto(), JuegoRankingService.nombrePublico(p, u),
                     JuegoRankingService.avatar(u), g.getRol(), tienePremio));
         }
@@ -356,6 +358,9 @@ public class JuegoPublicoService {
         }
         JuegoGanador g = ganadorRepository.findByCampaniaIdAndParticipanteId(c.getId(), yo.getId())
                 .orElseThrow(() -> new JuegoException(404, "No tenés un premio en esta campaña"));
+        if (JuegoGanador.CLASIFICADO.equals(g.getRol())) {
+            throw new JuegoException(409, "Clasificaste al sorteo final: no hay nada que reclamar. El organizador hace el sorteo y avisa a quien gane.");
+        }
         LocalDateTime ahora = adminService.ahora();
         if (JuegoGanador.RECLAMADO.equals(g.getEstado()) || JuegoGanador.ENTREGADO.equals(g.getEstado())) {
             return new MiPremio(g.getRol(), g.getEstado(), g.getReclamarHasta(), false);
@@ -450,6 +455,7 @@ public class JuegoPublicoService {
                 c.getBannerMobileUrl(), c.getFondoLateralUrl(), c.getPremioDescripcion(),
                 c.getModoAcceso() == null ? JuegoCampania.MODO_CINEMARKETER : c.getModoAcceso(),
                 Boolean.TRUE.equals(c.getPedirNovedades()),
-                c.getCantidadGanadores() == null ? 1 : c.getCantidadGanadores());
+                c.getCantidadGanadores() == null ? 1 : c.getCantidadGanadores(),
+                c.getModoResultado() == null ? JuegoCampania.RESULTADO_PREMIO : c.getModoResultado());
     }
 }

@@ -47,6 +47,20 @@ public class JuegoAvisosService {
         }
     }
 
+    // Campañas de clasificación: quedó entre los primeros y va al sorteo final.
+    public void clasificado(JuegoCampania campania, Contacto contacto, JuegoGanador ganador) {
+        log.info("[Juegos] Clasificado: campaña '{}' → participante {} ({}), puesto {}",
+                campania.getSlug(), ganador.getParticipanteId(), contacto.email(), ganador.getPuesto());
+        if (sinMail(contacto)) return;
+        try {
+            emailService.sendJuegoClasificadoEmail(
+                    contacto.email(), contacto.nombre(), campania.getNombre(), campania.getPremioTexto(),
+                    ganador.getPuesto(), campania.getCantidadGanadores(), campania.getSlug());
+        } catch (Exception e) {
+            log.warn("[Juegos] No se pudo enviar el aviso de clasificación a {}: {}", contacto.email(), e.getMessage());
+        }
+    }
+
     public void premioReclamado(JuegoCampania campania, Contacto contacto, JuegoGanador ganador) {
         log.info("[Juegos] Premio reclamado: campaña '{}' → participante {} ({}), puesto {}",
                 campania.getSlug(), ganador.getParticipanteId(), contacto.email(), ganador.getPuesto());
