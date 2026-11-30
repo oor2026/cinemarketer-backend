@@ -8,7 +8,9 @@ import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @Service
@@ -43,6 +45,11 @@ public class MercadoPagoService {
     @Value("${mercadopago.creator-plan-url:https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_plan_id=361bed10c37d4719818bb86388044ff0}")
     private String creatorPlanUrl;
 
+    // Precio del pago único de Premium por 1 año. Se puede cambiar con la variable
+    // de entorno SUBSCRIPTION_ANNUAL_PRICE sin tocar el código (sirve para probar).
+    @Value("${subscription.annual-price:11999}")
+    private BigDecimal annualPrice;
+
     public MercadoPagoService() {
         this.restClient = RestClient.builder()
                 .baseUrl(MP_BASE_URL)
@@ -68,6 +75,54 @@ public class MercadoPagoService {
         result.put("publicKey", publicKey);
         result.put("sandbox", sandbox);
         return result;
+    }
+
+    /**
+     * Pago único de Premium por 1 año (Checkout Pro, sin renovación automática).
+     * La referencia lleva el id del usuario: el webhook sabe a quién acreditarle
+     * el año sin depender de que coincida el email de Mercado Pago.
+     */
+    public Map<String, Object> createAnnualCheckout(User user) {
+        log.info("🔄 Iniciando pago anual de Premium para usuario: {}", user.getEmail());
+
+        String volver = frontendUrl + "/dashboard.html?premium=1";
+
+        Map<String, Object> item = new HashMap<>();
+        item.put("title", "Cinemarketer Premium - 1 año");
+        item.put("description", "Un año de Premium. Pago único, sin renovación automática.");
+        item.put("quantity", 1);
+        item.put("currency_id", "ARS");
+        item.put("unit_price", annualPrice);
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("items", List.of(item));
+        body.put("external_reference", "PREMIUM_ANUAL:" + user.getId());
+        body.put("payer", Map.of("email", user.getEmail()));
+        body.put("back_urls", Map.of("success", volver, "failure", volver, "pending", volver));
+        body.put("auto_return", "approved");
+        body.put("notification_url", appBaseUrl + "/api/webhooks/mercadopago");
+        body.put("statement_descriptor", "CINEMARKETER");
+
+        try {
+            Map<?, ?> response = restClient.post()
+                    .uri("/checkout/preferences")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .body(body)
+                    .retrieve()
+                    .body(Map.class);
+
+            if (response == null || response.get("init_point") == null) {
+                throw new RuntimeException("Mercado Pago no devolvió el link de pago");
+            }
+            Map<String, Object> result = new HashMap<>();
+            result.put("initPoint", response.get("init_point"));
+            return result;
+
+        } catch (Exception e) {
+            log.error("❌ Error creando pago anual MP: {}", e.getMessage());
+            throw new RuntimeException("Error al crear el pago en Mercado Pago");
+        }
     }
 
     public Map<String, Object> getSubscription(String preapprovalId) {
@@ -136,6 +191,7 @@ public class MercadoPagoService {
                 result.put("transactionAmount", response.get("transaction_amount"));
                 result.put("dateApproved", response.get("date_approved"));
                 result.put("preapprovalId", response.get("preapproval_id"));
+                result.put("externalReference", response.get("external_reference"));
 // Para pagos de suscripciones, el preapproval_id está en otro lugar
                 Map<?, ?> poi = (Map<?, ?>) response.get("point_of_interaction");
                 if (poi != null) {
