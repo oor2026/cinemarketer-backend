@@ -50,7 +50,8 @@ public class Cinema {
     // sucursales reales bajo un mismo valor (cada local de una misma cadena
     // tiene su propio complexId, aunque compartan nombre de cadena — ej. los
     // distintos "Cine Dinosaurio").
-    @Column(nullable = false, unique = true, length = 20)
+    // Nulo en los cines cargados a mano por el admin (ej. Cine Teatro Francés): no existen en agendadecine.
+    @Column(unique = true, length = 20)
     private String agendaDeCineComplexId;
 
     // Slug legible que usa agendadecine.com en sus propias URLs
@@ -93,10 +94,17 @@ public class Cinema {
     @Column(length = 255)
     private String website;
 
-    // --- Contenido propio de Cinemarketer (nunca lo toca el sync) ---
-
     @Column(length = 1000)
     private String description;
+
+    // Logo propio (solo cines cargados a mano; los de agendadecine usan los logos estáticos del front).
+    @Column(name = "logo_url", length = 500)
+    private String logoUrl;
+
+    // Clave de la "puerta" (escaneo de credenciales). Nunca se serializa: no debe salir en ningún JSON público.
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "door_key", length = 64, unique = true)
+    private String doorKey;
 
     @ElementCollection
     @CollectionTable(name = "cinema_images", joinColumns = @JoinColumn(name = "cinema_id"))
@@ -122,6 +130,12 @@ public class Cinema {
     // Relación con sorteos (un cine puede tener varios sorteos)
     @OneToMany(mappedBy = "targetCinema")
     private List<Sweepstake> sweepstakes = new ArrayList<>();
+
+    /** Un cine es manual cuando no tiene complexId de agendadecine. */
+    @Transient
+    public boolean isManual() {
+        return agendaDeCineComplexId == null;
+    }
 
     @PrePersist
     protected void onCreate() {

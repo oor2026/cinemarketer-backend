@@ -235,6 +235,13 @@ public class CredencialService {
         return new CredencialVerificacionDto(estado, mensaje, null, null, null, null, null, null, null, null, null, verificadaEn);
     }
 
+    /** Id del usuario de un token con firma correcta (no mira vigencia ni estado de la cuenta: eso lo hace verificar()). */
+    public Optional<Long> idDelToken(String token) {
+        return leerToken(token).map(p -> {
+            try { return Long.parseLong(p[1]); } catch (NumberFormatException e) { return null; }
+        });
+    }
+
     // ==============================================
     // TOKEN
     // ==============================================
