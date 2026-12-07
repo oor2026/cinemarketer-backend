@@ -58,6 +58,10 @@ public class AgendaDeCineScraperService {
         this.cinemaRepository = cinemaRepository;
     }
 
+    // Puente con los cines cargados a mano. Opcional: sin él (o en las pruebas) el scraper funciona como siempre.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ManualCarteleraService manual;
+
     // ===================================================================
     // Funciones de UNA película (ya existente)
     // ===================================================================
@@ -347,6 +351,19 @@ public class AgendaDeCineScraperService {
     private final ReentrantLock lockPeliculas = new ReentrantLock();
 
     public List<PeliculaEnCartelera> obtenerPeliculasEnCartelera() {
+        List<PeliculaEnCartelera> deAgendaDeCine = obtenerPeliculasScrapeadas();
+        if (manual == null) return deAgendaDeCine;
+        Set<String> titulos = deAgendaDeCine.stream()
+                .map(p -> ZonaGeografica.normalizar(p.titulo()))
+                .collect(Collectors.toSet());
+        List<PeliculaEnCartelera> todas = new ArrayList<>(deAgendaDeCine);
+        for (PeliculaEnCartelera p : manual.peliculas()) {
+            if (!titulos.contains(ZonaGeografica.normalizar(p.titulo()))) todas.add(p);
+        }
+        return todas;
+    }
+
+    private List<PeliculaEnCartelera> obtenerPeliculasScrapeadas() {
         lockPeliculas.lock();
         try {
             if (cachePeliculas != null && cachePeliculasExpira != null && LocalDateTime.now().isBefore(cachePeliculasExpira)) {
@@ -372,12 +389,24 @@ public class AgendaDeCineScraperService {
     public String obtenerSinopsis(String titulo) {
         if (titulo == null) return null;
         String buscado = ZonaGeografica.normalizar(titulo);
-        for (PeliculaEnCartelera p : obtenerPeliculasEnCartelera()) {
+        for (PeliculaEnCartelera p : obtenerPeliculasScrapeadas()) {
             if (p.sinopsis() != null && ZonaGeografica.normalizar(p.titulo()).equals(buscado)) {
                 return p.sinopsis();
             }
         }
-        return null;
+        return manual != null ? manual.sinopsis(titulo) : null;
+    }
+
+
+    // Búsqueda por título (sin tildes ni mayúsculas) entre las películas de agendadecine, sin las cargadas a mano.
+    // La usa el admin de la cartelera propia para crear una película a partir de una scrapeada.
+    public List<PeliculaEnCartelera> buscarPeliculasDeAgendaDeCine(String q) {
+        String buscado = ZonaGeografica.normalizar(q);
+        if (buscado.isEmpty()) return List.of();
+        return obtenerPeliculasScrapeadas().stream()
+                .filter(p -> p.titulo() != null && ZonaGeografica.normalizar(p.titulo()).contains(buscado))
+                .sorted(Comparator.comparing(PeliculaEnCartelera::titulo, String.CASE_INSENSITIVE_ORDER))
+                .toList();
     }
 
     private List<PeliculaEnCartelera> descubrirPeliculasEnCartel() throws Exception {
@@ -685,6 +714,10 @@ public class AgendaDeCineScraperService {
             }
         }
 
+        if (manual != null) {
+            resultado.addAll(manual.funcionesEnCines(cines, fecha, h -> coincideFranjaHoraria(h.toString(), horario)));
+        }
+
         resultado.sort(Comparator.comparing(FuncionScrapeada::horario));
         return resultado;
     }
@@ -744,17 +777,20 @@ public class AgendaDeCineScraperService {
         }
 
         // Se bajan una sola vez: sirven para la localidad y, si hace falta, para la provincia.
-        List<FuncionAgendaDeCine> deLaPelicula = funcionesDeLaPelicula(slug);
+        List<FuncionAgendaDeCine> deLaPelicula = ManualCarteleraService.esSlugManual(slug)
+                ? List.of() : funcionesDeLaPelicula(slug);
 
         // 1) La localidad pedida (o toda la provincia, si no se pidió ninguna).
         List<Cinema> cinesDeLaZona = hayLocalidad
                 ? ZonaGeografica.cinesDeLaLocalidad(delaProvincia, localidad)
                 : delaProvincia;
-        List<FuncionScrapeada> enLaZona = convertirFuncionesDePelicula(deLaPelicula, cinesDeLaZona, titulo, poster);
+        List<FuncionScrapeada> enLaZona = conManuales(
+                convertirFuncionesDePelicula(deLaPelicula, cinesDeLaZona, titulo, poster), slug, titulo, cinesDeLaZona);
         if (!enLaZona.isEmpty() || !hayLocalidad) return new FuncionesDeZona(enLaZona, false);
 
         // 2) La localidad no tiene funciones de esta película: se amplía a toda la provincia y se avisa.
-        List<FuncionScrapeada> enLaProvincia = convertirFuncionesDePelicula(deLaPelicula, delaProvincia, titulo, poster);
+        List<FuncionScrapeada> enLaProvincia = conManuales(
+                convertirFuncionesDePelicula(deLaPelicula, delaProvincia, titulo, poster), slug, titulo, delaProvincia);
         return new FuncionesDeZona(enLaProvincia, !enLaProvincia.isEmpty());
     }
 
@@ -781,6 +817,14 @@ public class AgendaDeCineScraperService {
         if (deLaGeneral != null && !deLaGeneral.isEmpty()) return deLaGeneral;   // vencida, pero mejor que nada
         if (fallo != null) throw fallo;
         return propias;
+    }
+
+    private List<FuncionScrapeada> conManuales(List<FuncionScrapeada> deAgendaDeCine, String slug, String titulo,
+                                               List<Cinema> cines) {
+        if (manual == null) return deAgendaDeCine;
+        List<FuncionScrapeada> todas = new ArrayList<>(deAgendaDeCine);
+        todas.addAll(manual.funcionesDePelicula(slug, titulo, cines));
+        return todas;
     }
 
     // Las funciones de la película que se dan en los cines indicados, de hoy en adelante.
@@ -1033,10 +1077,12 @@ public class AgendaDeCineScraperService {
             }
             Map<String, Integer> porComplejo = funcionesVigentesPorComplejo();
             if (!porComplejo.isEmpty()) {
+                Set<Long> manualesConFunciones = manual != null ? manual.idsDeCinesConFunciones() : Set.of();
                 calculado = new HashSet<>();
                 for (Cinema cine : cinemaRepository.findByActiveTrue()) {
                     String complejo = cine.getAgendaDeCineComplexId();
-                    if (complejo != null && porComplejo.getOrDefault(complejo, 0) > 0) {
+                    if ((complejo != null && porComplejo.getOrDefault(complejo, 0) > 0)
+                            || manualesConFunciones.contains(cine.getId())) {
                         calculado.add(cadenaBaseDe(cine));
                     }
                 }
@@ -1116,6 +1162,11 @@ public class AgendaDeCineScraperService {
         return cadenasConFunciones() != null;
     }
 
+    // Logos de los cines cargados a mano, por nombre del cine (que es también su cadena).
+    public Map<String, String> obtenerLogosPropios() {
+        return manual != null ? manual.logosPropios() : Map.of();
+    }
+
     public List<String> obtenerCadenasDisponibles() {
         // Sin datos de funciones no se sabe qué cadenas tienen funciones: no se muestra ninguna
         // (el front avisa que no pudo cargarlas) en vez de mostrarlas todas sin filtrar.
@@ -1147,8 +1198,13 @@ public class AgendaDeCineScraperService {
     // ===================================================================
 
     public List<FuncionScrapeada> obtenerFuncionesPorCadena(String cadena) {
-        return filtrarFuncionesConvertidas(f -> cadena.equalsIgnoreCase(
+        List<FuncionScrapeada> funciones = filtrarFuncionesConvertidas(f -> cadena.equalsIgnoreCase(
                 cadenaCorregida(f.cine().nombre(), f.cine().cadenaNombre())));
+        if (manual == null) return funciones;
+        List<FuncionScrapeada> todas = new ArrayList<>(funciones);
+        todas.addAll(manual.funcionesDeCines(obtenerCinesPorCadena(cadena)));
+        todas.sort(Comparator.comparing(FuncionScrapeada::horario));
+        return todas;
     }
 
     public List<FuncionScrapeada> obtenerFuncionesPorCine(String nombreCine) {
@@ -1161,13 +1217,20 @@ public class AgendaDeCineScraperService {
     // funciones. Si llega el id del cine (lo manda "Por cadena de cine") se usa ese, que no se
     // confunde con otro cine de nombre parecido; si no, se busca por nombre, como antes.
     public List<FuncionScrapeada> obtenerFuncionesPorCine(String nombreCine, Long cineId) {
-        Set<String> complejos = cinemaRepository.findByActiveTrue().stream()
+        List<Cinema> elegidos = cinemaRepository.findByActiveTrue().stream()
                 .filter(c -> cineId != null ? cineId.equals(c.getId()) : nombreCine.equalsIgnoreCase(c.getName()))
+                .toList();
+        Set<String> complejos = elegidos.stream()
                 .map(Cinema::getAgendaDeCineComplexId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        return filtrarFuncionesConvertidas(f -> complejos.contains(f.complexId())
+        List<FuncionScrapeada> funciones = filtrarFuncionesConvertidas(f -> complejos.contains(f.complexId())
                 || (cineId == null && nombreCine.equalsIgnoreCase(f.cine().nombre())));
+        if (manual == null) return funciones;
+        List<FuncionScrapeada> todas = new ArrayList<>(funciones);
+        todas.addAll(manual.funcionesDeCines(elegidos));
+        todas.sort(Comparator.comparing(FuncionScrapeada::horario));
+        return todas;
     }
 
     private List<FuncionScrapeada> filtrarFuncionesConvertidas(Predicate<FuncionAgendaDeCine> filtro) {

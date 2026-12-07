@@ -106,6 +106,12 @@ public class CarteleraController {
         return ResponseEntity.ok(agendaDeCineScraperService.obtenerCadenasDisponibles());
     }
 
+    // GET /api/cartelera/logos-propios — logos de los cines cargados a mano (nombre del cine → URL).
+    @GetMapping("/logos-propios")
+    public ResponseEntity<?> getLogosPropios() {
+        return ResponseEntity.ok(agendaDeCineScraperService.obtenerLogosPropios());
+    }
+
     // GET /api/cartelera/pelicula-info?titulo=Guardianes del Museo 2 — datos de una película en
     // cartelera. Por ahora la sinopsis (null si agendadecine no la tiene).
     @GetMapping("/pelicula-info")

@@ -12,4 +12,7 @@ public interface CinemaManualPriceRepository extends JpaRepository<CinemaManualP
     // Trae cada precio junto con su cine, sin una consulta extra por fila.
     @Query("SELECT p FROM CinemaManualPrice p JOIN FETCH p.cinema")
     List<CinemaManualPrice> findAllWithCinema();
+
+    @Query("SELECT p FROM CinemaManualPrice p WHERE p.cinema.id = :cinemaId")
+    List<CinemaManualPrice> findByCinemaId(@org.springframework.data.repository.query.Param("cinemaId") Long cinemaId);
 }

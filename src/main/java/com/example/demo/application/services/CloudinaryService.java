@@ -2,6 +2,7 @@ package com.example.demo.application.services;
 
 import com.cloudinary.Cloudinary;
 import com.cloudinary.utils.ObjectUtils;
+import com.cloudinary.Transformation;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -35,6 +36,32 @@ public class CloudinaryService {
                 ObjectUtils.asMap(
                         "folder", folder,
                         "resource_type", "image"
+                )
+        );
+        return (String) result.get("secure_url");
+    }
+
+    /** Igual que uploadImage, pero achica la imagen a maxWidth px de ancho (sin agrandarla) y la comprime. */
+    public String uploadImage(MultipartFile file, String folder, int maxWidth) throws IOException {
+        Map<?, ?> result = cloudinary.uploader().upload(
+                file.getBytes(),
+                ObjectUtils.asMap(
+                        "folder", folder,
+                        "resource_type", "image",
+                        "transformation", new Transformation().width(maxWidth).crop("limit").quality("auto")
+                )
+        );
+        return (String) result.get("secure_url");
+    }
+
+    /** Trae una imagen desde una URL https, la achica a maxWidth px y la guarda en nuestro Cloudinary. */
+    public String uploadFromUrl(String url, String folder, int maxWidth) throws IOException {
+        Map<?, ?> result = cloudinary.uploader().upload(
+                url,
+                ObjectUtils.asMap(
+                        "folder", folder,
+                        "resource_type", "image",
+                        "transformation", new Transformation().width(maxWidth).crop("limit").quality("auto")
                 )
         );
         return (String) result.get("secure_url");
