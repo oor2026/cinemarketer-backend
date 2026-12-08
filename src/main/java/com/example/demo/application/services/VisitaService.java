@@ -27,18 +27,21 @@ public class VisitaService {
     private final ManualScreeningRepository screeningRepo;
     private final CinemaVisitRepository visitRepo;
     private final CredencialService credencialService;
+    private final VisitaAvisos visitaAvisos;
     private final long antesSeg;
     private final long despuesSeg;
     private final Clock reloj = Clock.system(ZoneId.of("America/Argentina/Buenos_Aires"));
 
     public VisitaService(CinemaRepository cinemaRepo, ManualScreeningRepository screeningRepo,
                          CinemaVisitRepository visitRepo, CredencialService credencialService,
+                         VisitaAvisos visitaAvisos,
                          @Value("${visitas.ventana-antes-min:30}") int antesMin,
                          @Value("${visitas.ventana-despues-min:30}") int despuesMin) {
         this.cinemaRepo = cinemaRepo;
         this.screeningRepo = screeningRepo;
         this.visitRepo = visitRepo;
         this.credencialService = credencialService;
+        this.visitaAvisos = visitaAvisos;
         this.antesSeg = Math.max(0, antesMin) * 60L;
         this.despuesSeg = Math.max(0, despuesMin) * 60L;
     }
@@ -129,6 +132,7 @@ public class VisitaService {
             }
         }
         long total = visitRepo.countByUserIdAndCinemaId(userId, cine.getId());
+        if (nueva) visitaAvisos.avisar(userId, v.nombre(), cine.getName(), pelicula, horario, total);
         return new Resultado(nueva ? "REGISTRADA" : "YA_REGISTRADA",
                 nueva ? "Visita registrada." : "Esta persona ya tiene su visita en esta función.",
                 v.nombre(), v.fotoUrl(), pelicula, horario, total, null);
