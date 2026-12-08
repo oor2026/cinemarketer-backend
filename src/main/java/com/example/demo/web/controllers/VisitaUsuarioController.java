@@ -50,6 +50,7 @@ public class VisitaUsuarioController {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("pelicula", s == null || s.getMovie() == null ? "" : s.getMovie().getTitle());
                 m.put("fecha", v.getVisitedAt().toLocalDate().toString());
+                m.put("hora", v.getVisitedAt().toLocalTime().toString().substring(0, 5));
                 ultimas.add(m);
             }
             Map<String, Object> m = new LinkedHashMap<>();

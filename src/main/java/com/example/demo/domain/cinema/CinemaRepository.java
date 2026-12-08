@@ -59,9 +59,6 @@ public interface CinemaRepository extends JpaRepository<Cinema, Long> {
     // Cines cargados a mano (sin complexId de agendadecine)
     List<Cinema> findByAgendaDeCineComplexIdIsNullOrderByNameAsc();
 
-    Optional<Cinema> findByDoorKey(String doorKey);
-
-
     /** Funciones activas de un cine en un día, con la película ya cargada (para la ventana de la puerta). */
     @Query("""
             SELECT s FROM ManualScreening s JOIN FETCH s.movie
