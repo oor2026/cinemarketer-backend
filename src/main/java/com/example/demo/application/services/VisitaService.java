@@ -78,7 +78,11 @@ public class VisitaService {
     public Resultado registrar(String doorKey, String token, Long screeningId) {
         Cinema cine = cineDeLaPuerta(doorKey);
         if (cine == null) return sin("PUERTA_INVALIDA", "Este enlace de puerta no es válido. Pedí uno nuevo a Cinemarketer.");
+        return registrarEn(cine, token, screeningId, null);
+    }
 
+    /** Registro para un cine ya identificado: por la clave de puerta (staffId null) o por la cuenta del personal. */
+    public Resultado registrarEn(Cinema cine, String token, Long screeningId, Long staffId) {
         CredencialVerificacionDto v = credencialService.verificar(token);
         if (!"VALIDA".equals(v.estado())) return sin(v.estado(), v.mensaje());
         Long userId = credencialService.idDelToken(token).orElse(null);
@@ -117,6 +121,7 @@ public class VisitaService {
             visita.setUserId(userId);
             visita.setCinemaId(cine.getId());
             visita.setScreeningId(elegida.getId());
+            visita.setScannedBy(staffId);
             try {
                 visitRepo.saveAndFlush(visita);
             } catch (DataIntegrityViolationException e) {

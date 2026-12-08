@@ -69,6 +69,7 @@ public class SecurityConfig {
                                 "/api/banners",
                                 "/api/faq",
                                 "/api/public/**",
+                                "/api/cine/auth/login",
                                 "/api/publications/public/**",
                                 "/api/movies/og/**",
                                 "/api/series/og/**",
@@ -90,6 +91,7 @@ public class SecurityConfig {
                         ).permitAll()
                         .requestMatchers("/api/admin/**").hasAuthority("ADMIN")
                         .requestMatchers("/api/test/**").hasAuthority("ADMIN")
+                        .requestMatchers("/api/cine/**").hasAnyAuthority("CINE_SCANNER", "CINE_ADMIN")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex -> ex

@@ -29,6 +29,10 @@ public class CinemaVisit {
     @Column(name = "screening_id", nullable = false)
     private Long screeningId;
 
+    /** Cuenta del personal que escaneó (null si entró por el enlace de puerta). */
+    @Column(name = "scanned_by")
+    private Long scannedBy;
+
     @Column(name = "visited_at", nullable = false, updatable = false)
     private LocalDateTime visitedAt;
 
