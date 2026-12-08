@@ -17,7 +17,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.security.SecureRandom;
 import java.util.*;
 
 /** Admin de la cartelera propia: cines, películas, funciones y precios de cines que no están en agendadecine. */
@@ -87,7 +86,6 @@ public class AdminCarteleraPropiaController {
         m.put("description", c.getDescription());
         m.put("active", c.getActive());
         m.put("logoUrl", c.getLogoUrl());
-        m.put("doorKey", c.getDoorKey());
         Map<String, Double> precios = new LinkedHashMap<>();
         for (CinemaManualPrice p : priceRepo.findByCinemaId(c.getId())) {
             if ("GENERAL".equalsIgnoreCase(p.getCategory())) precios.put(p.getFormat(), p.getPrice());
@@ -189,19 +187,6 @@ public class AdminCarteleraPropiaController {
             log.error("No se pudo subir el logo", e);
             return error("No se pudo subir el logo");
         }
-    }
-
-    /** Genera (o renueva) la clave de puerta del cine. La anterior deja de funcionar. */
-    @PostMapping("/cines/{id}/puerta")
-    @Transactional
-    public ResponseEntity<?> generarClavePuerta(@PathVariable Long id) {
-        Cinema c = cinemaRepo.findById(id).orElse(null);
-        if (c == null || !c.isManual()) return error("Cine manual no encontrado");
-        byte[] b = new byte[24];
-        new SecureRandom().nextBytes(b);
-        c.setDoorKey(Base64.getUrlEncoder().withoutPadding().encodeToString(b));
-        cinemaRepo.save(c);
-        return ResponseEntity.ok(cineDto(c));
     }
 
     // ==================== PELÍCULAS ====================

@@ -101,11 +101,6 @@ public class Cinema {
     @Column(name = "logo_url", length = 500)
     private String logoUrl;
 
-    // Clave de la "puerta" (escaneo de credenciales). Nunca se serializa: no debe salir en ningún JSON público.
-    @com.fasterxml.jackson.annotation.JsonIgnore
-    @Column(name = "door_key", length = 64, unique = true)
-    private String doorKey;
-
     @ElementCollection
     @CollectionTable(name = "cinema_images", joinColumns = @JoinColumn(name = "cinema_id"))
     @Column(name = "image_url", length = 500)

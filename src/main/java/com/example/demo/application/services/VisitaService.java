@@ -50,13 +50,6 @@ public class VisitaService {
         return new Resultado(estado, mensaje, null, null, null, null, null, null);
     }
 
-    /** Cine de una clave de puerta, solo si está activo (para mostrar su nombre en la pantalla de puerta). */
-    public Cinema cineDeLaPuerta(String doorKey) {
-        if (doorKey == null || doorKey.isBlank()) return null;
-        return cinemaRepo.findByDoorKey(doorKey.trim())
-                .filter(c -> Boolean.TRUE.equals(c.getActive())).orElse(null);
-    }
-
     /** Funciones de ESTE cine cuya hora de inicio está dentro de la ventana, ordenadas por horario. */
     private List<ManualScreening> funcionesEnVentana(Cinema cine, LocalDateTime ahora) {
         List<ManualScreening> r = new ArrayList<>();
@@ -74,17 +67,11 @@ public class VisitaService {
     }
 
     /**
+     * Registra la visita en el cine de la cuenta del personal que escanea (staffId).
      * screeningId es opcional: la primera vez va en null. Si hay una sola función en ventana se registra directo;
      * si hay varias, devuelve ELEGIR_FUNCION con las opciones y el boletero vuelve a llamar con la elegida.
-     * La función elegida siempre se valida contra las del cine de la clave.
+     * La función elegida siempre se valida contra las funciones de ese cine.
      */
-    public Resultado registrar(String doorKey, String token, Long screeningId) {
-        Cinema cine = cineDeLaPuerta(doorKey);
-        if (cine == null) return sin("PUERTA_INVALIDA", "Este enlace de puerta no es válido. Pedí uno nuevo a Cinemarketer.");
-        return registrarEn(cine, token, screeningId, null);
-    }
-
-    /** Registro para un cine ya identificado: por la clave de puerta (staffId null) o por la cuenta del personal. */
     public Resultado registrarEn(Cinema cine, String token, Long screeningId, Long staffId) {
         CredencialVerificacionDto v = credencialService.verificar(token);
         if (!"VALIDA".equals(v.estado())) return sin(v.estado(), v.mensaje());
