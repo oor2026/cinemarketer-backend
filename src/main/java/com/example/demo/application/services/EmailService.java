@@ -423,4 +423,26 @@ public class EmailService {
                 "<a href='mailto:info@cinemarketer.com.ar' style='color:#e23232;'>info@cinemarketer.com.ar</a>.</p>";
         sendHtml(to, reinicio ? "Cinemarketer - Nueva clave de acceso" : "Cinemarketer - Tu cuenta para operar " + cineNombre, body);
     }
+
+    // ---------------------------------------------------------------------------------------------
+    // Visita a un cine registrada en la puerta.
+    // ---------------------------------------------------------------------------------------------
+
+    public void sendVisitaRegistradaEmail(String to, String userName, String cine, String pelicula, String horario, long visitas) {
+        String detalle = "<div style='background-color:#f9f9f9;border:1px solid #eeeeee;padding:16px 20px;margin:20px 0;border-radius:6px;'>" +
+                "<p style='margin:0 0 4px;font-size:13px;color:#888888;'>Cine</p>" +
+                "<p style='margin:0 0 " + (pelicula == null || pelicula.isBlank() ? "0" : "12px") + ";font-size:16px;font-weight:bold;color:#222222;'>" + esc(cine) + "</p>" +
+                (pelicula == null || pelicula.isBlank() ? "" :
+                        "<p style='margin:0 0 4px;font-size:13px;color:#888888;'>Función</p>" +
+                                "<p style='margin:0;font-size:16px;color:#222222;'>" + esc(pelicula) + (horario == null || horario.isBlank() ? "" : " · " + esc(horario)) + "</p>") +
+                "</div>";
+        String body = saludo(userName) +
+                "<p style='font-size:18px;font-weight:bold;color:#e23232;'>¡Registramos tu visita!</p>" +
+                "<p>Escanearon tu credencial en <strong>" + esc(cine) + "</strong>.</p>" +
+                detalle +
+                "<p>" + (visitas <= 1 ? "Es tu primera visita a este cine." : "Ya sumás <strong>" + visitas + " visitas</strong> en este cine.") + "</p>" +
+                btn(frontendUrl + "/dashboard.html", "Ver mis visitas") +
+                "<p style='font-size:13px;color:#888888;'>Te escribimos porque presentaste tu credencial de Cinemarketer en un cine adherido.</p>";
+        sendHtml(to, "Cinemarketer - Registramos tu visita a " + cine, body);
+    }
 }

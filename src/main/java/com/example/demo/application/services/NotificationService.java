@@ -825,4 +825,36 @@ public class NotificationService {
             }
         }
     }
+
+    // ------------------------------------------------------------------
+    // VISITA A UN CINE: el cine registró la credencial en la puerta.
+    // La campanita pinta el mensaje como HTML: se sacan "<" y ">" de los nombres que cargó un administrador.
+    // ------------------------------------------------------------------
+    @Transactional
+    public void crearVisitaRegistrada(User receptor, String cine, String pelicula, long visitasEnElCine) {
+        String cineSeguro = limpiar(cine, "el cine");
+        String peliSeguro = limpiar(pelicula, "");
+        String frase = visitasEnElCine <= 1 ? "Es tu primera visita." : "Ya son " + visitasEnElCine + " visitas en este cine.";
+        String msg = "Registramos tu visita a " + cineSeguro + (peliSeguro.isEmpty() ? "" : " (" + peliSeguro + ")") + ". " + frase;
+
+        Notification n = new Notification();
+        n.setUser(receptor);
+        n.setActorName(cineSeguro);
+        n.setType(NotificationType.VISITA_REGISTRADA);
+        n.setMessage(msg);
+        n.setReferenceType("VISITA");
+        notificationRepository.save(n);
+
+        try {
+            webPushService.sendToUser(receptor.getId(), "🎟️ Cinemarketer", msg, ICON);
+        } catch (Exception e) {
+            log.warn("No se pudo enviar el push de visita al usuario {}: {}", receptor.getId(), e.getMessage());
+        }
+    }
+
+    private static String limpiar(String texto, String porDefecto) {
+        if (texto == null) return porDefecto;
+        String t = texto.replace("<", "").replace(">", "").trim();
+        return t.isEmpty() ? porDefecto : t;
+    }
 }

@@ -7,4 +7,5 @@ public interface CinemaVisitRepository extends JpaRepository<CinemaVisit, Long> 
     long countByUserIdAndCinemaId(Long userId, Long cinemaId);
     long countByCinemaId(Long cinemaId);
     long countByCinemaIdAndVisitedAtAfter(Long cinemaId, java.time.LocalDateTime desde);
+    java.util.List<CinemaVisit> findByUserIdOrderByVisitedAtDesc(Long userId);
 }
