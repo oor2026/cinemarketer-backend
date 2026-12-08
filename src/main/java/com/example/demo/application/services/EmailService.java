@@ -393,4 +393,34 @@ public class EmailService {
                 "<p>Cuando lo entregues, marcalo como <strong>Entregado</strong> en Admin → Plataforma de juegos → Ranking y ganadores.</p>";
         sendHtml(mailAdminJuegos, "🏆 Cinemarketer Admin - Premio reclamado en " + (campania == null ? "una trivia" : campania), body);
     }
+
+    // ---------------------------------------------------------------------------------------------
+    // Personal de cines (cine_staff): alta de cuenta y reinicio de clave.
+    // ---------------------------------------------------------------------------------------------
+
+    /** Datos de ingreso para el personal de un cine: enlace, email y clave temporal (que deben cambiar al entrar). */
+    public void sendCinePersonalAccessEmail(String to, String userName, String cineNombre, String tipo,
+                                            String claveTemporal, boolean reinicio) {
+        String url = frontendUrl + "/cine-login";
+        String permiso = "ADMIN".equals(tipo)
+                ? "<strong>administrador</strong>: ves el panel del cine y también podés escanear credenciales en la puerta"
+                : "<strong>escaneador</strong>: escaneás las credenciales de los espectadores en la puerta";
+        String intro = reinicio
+                ? "<p>Reiniciamos tu clave de acceso de <strong>" + esc(cineNombre) + "</strong> en Cinemarketer.</p>"
+                : "<p>Te creamos una cuenta para operar <strong>" + esc(cineNombre) + "</strong> en Cinemarketer.</p>" +
+                "<p>Tu permiso es " + permiso + ".</p>";
+        String body = saludo(userName) +
+                intro +
+                "<div style='background-color:#f9f9f9;border:1px solid #eeeeee;padding:16px 20px;margin:20px 0;border-radius:6px;'>" +
+                "<p style='margin:0 0 6px;font-size:13px;color:#888888;'>Email de ingreso</p>" +
+                "<p style='margin:0 0 14px;font-size:16px;font-weight:bold;color:#222222;'>" + esc(to) + "</p>" +
+                "<p style='margin:0 0 6px;font-size:13px;color:#888888;'>Clave temporal</p>" +
+                "<p style='margin:0;font-size:22px;font-weight:bold;color:#222222;letter-spacing:2px;'>" + esc(claveTemporal) + "</p>" +
+                "</div>" +
+                btn(url, "Ingresar") +
+                "<p>En tu primer ingreso vas a elegir una contraseña propia. Hasta entonces no se puede operar.</p>" +
+                "<p style='font-size:13px;color:#888888;'>Si no esperabas este mensaje, ignoralo y avisanos a " +
+                "<a href='mailto:info@cinemarketer.com.ar' style='color:#e23232;'>info@cinemarketer.com.ar</a>.</p>";
+        sendHtml(to, reinicio ? "Cinemarketer - Nueva clave de acceso" : "Cinemarketer - Tu cuenta para operar " + cineNombre, body);
+    }
 }
