@@ -32,6 +32,9 @@ public class EmailService {
     @Value("${app.frontend.url:https://cinemarketer.com.ar}")
     private String frontendUrl;
 
+    @Value("${app.cine.url:https://cines.cinemarketer.com.ar}")
+    private String cineUrl;
+
     public EmailService() {
         this.restClient = RestClient.builder().build();
     }
@@ -401,7 +404,7 @@ public class EmailService {
     /** Datos de ingreso para el personal de un cine: enlace, email y clave temporal (que deben cambiar al entrar). */
     public void sendCinePersonalAccessEmail(String to, String userName, String cineNombre, String tipo,
                                             String claveTemporal, boolean reinicio) {
-        String url = frontendUrl + "/cine-login";
+        String url = cineUrl + "/cine-login";
         String permiso = "ADMIN".equals(tipo)
                 ? "<strong>administrador</strong>: ves el panel del cine y también podés escanear credenciales en la puerta"
                 : "<strong>escaneador</strong>: escaneás las credenciales de los espectadores en la puerta";
