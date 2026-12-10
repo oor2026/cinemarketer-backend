@@ -7,7 +7,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,12 +45,6 @@ public class AdminVisitasController {
         try { return Integer.valueOf(v.toString().trim()); } catch (Exception e) { return null; }
     }
 
-    private static BigDecimal decimal(Map<String, Object> b, String k) {
-        Object v = b.get(k);
-        if (v == null || v.toString().isBlank()) return null;
-        try { return new BigDecimal(v.toString().trim().replace(',', '.')); } catch (Exception e) { return null; }
-    }
-
     private Map<String, Object> premioDto(CinemaPrize p) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", p.getId());
@@ -59,8 +52,6 @@ public class AdminVisitasController {
         m.put("name", p.getName());
         m.put("description", p.getDescription());
         m.put("visitsRequired", p.getVisitsRequired());
-        m.put("referenceValue", p.getReferenceValue());
-        m.put("coveredPercent", p.getCoveredPercent());
         m.put("active", p.isActive());
         return m;
     }
@@ -72,8 +63,6 @@ public class AdminVisitasController {
         m.put("prizeName", r.getPrizeName());
         m.put("visitsUsed", r.getVisitsUsed());
         m.put("status", r.getStatus().name());
-        m.put("referenceValue", r.getReferenceValue());
-        m.put("coveredPercent", r.getCoveredPercent());
         m.put("createdAt", r.getCreatedAt() == null ? null : r.getCreatedAt().toString());
         m.put("deliveredAt", r.getDeliveredAt() == null ? null : r.getDeliveredAt().toString());
         m.put("deliveredBy", r.getDeliveredBy());
@@ -92,15 +81,9 @@ public class AdminVisitasController {
         if (desc != null && desc.length() > 300) return "La descripción es demasiado larga";
         Integer visitas = entero(b, "visitsRequired");
         if (visitas == null || visitas < 1 || visitas > 50) return "Las visitas necesarias deben estar entre 1 y 50";
-        Integer pct = b.containsKey("coveredPercent") ? entero(b, "coveredPercent") : Integer.valueOf(0);
-        if (pct == null || pct < 0 || pct > 100) return "El porcentaje cubierto debe estar entre 0 y 100";
-        BigDecimal valor = decimal(b, "referenceValue");
-        if (valor != null && valor.signum() < 0) return "El valor de referencia no puede ser negativo";
         p.setName(name);
         p.setDescription(desc == null || desc.isEmpty() ? null : desc);
         p.setVisitsRequired(visitas);
-        p.setCoveredPercent(pct);
-        p.setReferenceValue(valor);
         if (b.containsKey("active")) p.setActive(Boolean.parseBoolean(b.get("active").toString()));
         return null;
     }

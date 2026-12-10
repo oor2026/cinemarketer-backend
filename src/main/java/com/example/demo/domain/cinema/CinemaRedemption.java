@@ -5,7 +5,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /** Un canje: una persona cambió visitas por un premio. Guarda una copia de los datos del premio al momento. */
@@ -38,12 +37,6 @@ public class CinemaRedemption {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private CanjeEstado status = CanjeEstado.PENDIENTE;
-
-    @Column(name = "reference_value", precision = 12, scale = 2)
-    private BigDecimal referenceValue;
-
-    @Column(name = "covered_percent", nullable = false)
-    private int coveredPercent;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
