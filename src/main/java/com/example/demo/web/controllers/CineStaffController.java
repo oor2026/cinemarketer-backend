@@ -1,6 +1,7 @@
 package com.example.demo.web.controllers;
 
 import com.example.demo.application.services.VisitaService;
+import com.example.demo.application.services.VisitasMetricasService;
 import com.example.demo.domain.cinema.*;
 import com.example.demo.infrastructure.security.CustomUserDetailsService;
 import com.example.demo.infrastructure.security.JwtService;
@@ -31,13 +32,15 @@ public class CineStaffController {
     private final JwtService jwtService;
     private final CustomUserDetailsService userDetailsService;
     private final VisitaService visitaService;
+    private final VisitasMetricasService metricasService;
 
     // Límite de intentos de login por IP: 8 fallos en 15 minutos.
     private final Map<String, long[]> intentos = new ConcurrentHashMap<>();
 
     public CineStaffController(CineStaffRepository staffRepo, CinemaRepository cinemaRepo,
                                CinemaVisitRepository visitRepo, PasswordEncoder encoder, JwtService jwtService,
-                               CustomUserDetailsService userDetailsService, VisitaService visitaService) {
+                               CustomUserDetailsService userDetailsService, VisitaService visitaService,
+                               VisitasMetricasService metricasService) {
         this.staffRepo = staffRepo;
         this.cinemaRepo = cinemaRepo;
         this.visitRepo = visitRepo;
@@ -45,6 +48,7 @@ public class CineStaffController {
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
         this.visitaService = visitaService;
+        this.metricasService = metricasService;
     }
 
     private static ResponseEntity<Map<String, Object>> error(int status, String msg) {
@@ -158,5 +162,15 @@ public class CineStaffController {
         r.put("visitasHoy", visitRepo.countByCinemaIdAndVisitedAtAfter(id, LocalDate.now().atStartOfDay()));
         r.put("visitasUltimos7Dias", visitRepo.countByCinemaIdAndVisitedAtAfter(id, LocalDateTime.now().minusDays(7)));
         return ResponseEntity.ok(r);
+    }
+
+    /** Métricas del programa para el administrador del cine: solo cantidades, sin datos de personas. */
+    @GetMapping("/metricas")
+    public ResponseEntity<?> metricas() {
+        CineStaff s = actual();
+        if (s == null || s.getType() != CineStaffType.ADMIN) return error(403, "No tenés permiso para ver las métricas.");
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-store")
+                .body(metricasService.calcular(s.getCinemaId()));
     }
 }

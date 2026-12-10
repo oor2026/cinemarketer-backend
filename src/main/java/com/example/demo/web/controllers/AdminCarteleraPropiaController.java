@@ -5,6 +5,7 @@ import com.example.demo.application.services.CloudinaryService;
 import com.example.demo.application.services.UbicacionReferenciaService;
 import com.example.demo.domain.cinema.*;
 import com.example.demo.application.services.AgendaDeCineScraperService;
+import com.example.demo.application.services.VisitasMetricasService;
 import com.example.demo.application.dtos.external.tmdb.TmdbMovieDto;
 import com.example.demo.infrastructure.external.tmdb.TmdbService;
 import org.slf4j.Logger;
@@ -37,6 +38,7 @@ public class AdminCarteleraPropiaController {
     private final CloudinaryService cloudinary;
     private final AgendaDeCineScraperService scraper;
     private final TmdbService tmdb;
+    private final VisitasMetricasService metricasService;
 
     public AdminCarteleraPropiaController(CinemaRepository cinemaRepo, ManualMovieRepository movieRepo,
                                           ManualScreeningRepository screeningRepo,
@@ -44,7 +46,8 @@ public class AdminCarteleraPropiaController {
                                           CarteleraPreciosService preciosService,
                                           CloudinaryService cloudinary,
                                           AgendaDeCineScraperService scraper,
-                                          TmdbService tmdb) {
+                                          TmdbService tmdb,
+                                          VisitasMetricasService metricasService) {
         this.cinemaRepo = cinemaRepo;
         this.movieRepo = movieRepo;
         this.screeningRepo = screeningRepo;
@@ -53,6 +56,7 @@ public class AdminCarteleraPropiaController {
         this.cloudinary = cloudinary;
         this.scraper = scraper;
         this.tmdb = tmdb;
+        this.metricasService = metricasService;
     }
 
     private static ResponseEntity<Map<String, Object>> error(String msg) {
@@ -187,6 +191,15 @@ public class AdminCarteleraPropiaController {
             log.error("No se pudo subir el logo", e);
             return error("No se pudo subir el logo");
         }
+    }
+
+    /** Métricas del programa de visitas del cine elegido (solo cantidades). */
+    @GetMapping("/cines/{id}/metricas")
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> metricas(@PathVariable Long id) {
+        Cinema c = cinemaRepo.findById(id).orElse(null);
+        if (c == null || !c.isManual()) return error("Cine manual no encontrado");
+        return ResponseEntity.ok(metricasService.calcular(id));
     }
 
     // ==================== PELÍCULAS ====================
