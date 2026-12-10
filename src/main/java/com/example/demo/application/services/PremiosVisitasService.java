@@ -80,8 +80,6 @@ public class PremiosVisitasService {
         r.setPrizeId(p.getId());
         r.setPrizeName(p.getName());
         r.setVisitsUsed(p.getVisitsRequired());
-        r.setReferenceValue(p.getReferenceValue());
-        r.setCoveredPercent(p.getCoveredPercent());
         try {
             return redemptionRepo.saveAndFlush(r);
         } catch (DataIntegrityViolationException e) {

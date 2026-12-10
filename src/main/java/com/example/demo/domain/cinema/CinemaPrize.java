@@ -5,7 +5,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /** Un premio que un cine da a cambio de visitas. Nace inactivo. */
@@ -31,14 +30,6 @@ public class CinemaPrize {
 
     @Column(name = "visits_required", nullable = false)
     private int visitsRequired;
-
-    /** Valor de referencia de la entrada (para el informe de coparticipación). */
-    @Column(name = "reference_value", precision = 12, scale = 2)
-    private BigDecimal referenceValue;
-
-    /** Porcentaje del valor que cubre Cinemarketer. */
-    @Column(name = "covered_percent", nullable = false)
-    private int coveredPercent;
 
     @Column(nullable = false)
     private boolean active = false;
