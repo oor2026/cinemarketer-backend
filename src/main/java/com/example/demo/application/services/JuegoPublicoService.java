@@ -124,7 +124,7 @@ public class JuegoPublicoService {
 
         List<Fila> filas = rankingService.calcular(c.getId());
         JuegoParticipante yo = jugadorOpcional(c, usuario, token);
-        List<FilaPublica> top = rankingService.top(filas, 10, yo == null ? null : yo.getId());
+        List<FilaPublica> top = rankingService.top(filas, filas.size(), yo == null ? null : yo.getId());
         int participantes = (int) filas.stream().filter(f -> !f.descalificado()).count();
 
         // Con cuenta, "yo" aparece apenas hay sesión (aunque todavía no haya jugado);
