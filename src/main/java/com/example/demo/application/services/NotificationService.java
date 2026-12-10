@@ -852,6 +852,26 @@ public class NotificationService {
         }
     }
 
+    public void crearCanjeGenerado(User receptor, String cine, String premio) {
+        String cineSeguro = limpiar(cine, "el cine");
+        String premioSeguro = limpiar(premio, "tu premio");
+        String msg = "Canjeaste «" + premioSeguro + "» en " + cineSeguro + ". Quedó pendiente de entrega.";
+
+        Notification n = new Notification();
+        n.setUser(receptor);
+        n.setActorName(cineSeguro);
+        n.setType(NotificationType.CANJE_GENERADO);
+        n.setMessage(msg);
+        n.setReferenceType("CANJE");
+        notificationRepository.save(n);
+
+        try {
+            webPushService.sendToUser(receptor.getId(), "🎁 Cinemarketer", msg, ICON);
+        } catch (Exception e) {
+            log.warn("No se pudo enviar el push de canje al usuario {}: {}", receptor.getId(), e.getMessage());
+        }
+    }
+
     private static String limpiar(String texto, String porDefecto) {
         if (texto == null) return porDefecto;
         String t = texto.replace("<", "").replace(">", "").trim();

@@ -448,4 +448,26 @@ public class EmailService {
                 "<p style='font-size:13px;color:#888888;'>Te escribimos porque presentaste tu credencial de Cinemarketer en un cine adherido.</p>";
         sendHtml(to, "Cinemarketer - Registramos tu visita a " + cine, body);
     }
+
+
+    // ---------------------------------------------------------------------------------------------
+    // Canje de visitas por un premio de un cine.
+    // ---------------------------------------------------------------------------------------------
+
+    public void sendCanjeGeneradoEmail(String to, String userName, String cine, String premio, long visitasUsadas) {
+        String detalle = "<div style='background-color:#f9f9f9;border:1px solid #eeeeee;padding:16px 20px;margin:20px 0;border-radius:6px;'>" +
+                "<p style='margin:0 0 4px;font-size:13px;color:#888888;'>Premio</p>" +
+                "<p style='margin:0 0 12px;font-size:16px;font-weight:bold;color:#222222;'>" + esc(premio) + "</p>" +
+                "<p style='margin:0 0 4px;font-size:13px;color:#888888;'>Cine</p>" +
+                "<p style='margin:0;font-size:16px;color:#222222;'>" + esc(cine) + "</p>" +
+                "</div>";
+        String body = saludo(userName) +
+                "<p style='font-size:18px;font-weight:bold;color:#e23232;'>¡Canjeaste tu premio!</p>" +
+                "<p>Usaste <strong>" + visitasUsadas + (visitasUsadas == 1 ? " visita" : " visitas") + "</strong> en <strong>" + esc(cine) + "</strong>.</p>" +
+                detalle +
+                "<p>Tu canje quedó <strong>pendiente de entrega</strong>. Podés ver su estado en el Club de Beneficios, en tu historial de canjes.</p>" +
+                btn(frontendUrl + "/dashboard.html#club-beneficios", "Ver mi historial de canjes") +
+                "<p style='font-size:13px;color:#888888;'>Te escribimos porque canjeaste visitas de tu credencial de Cinemarketer.</p>";
+        sendHtml(to, "Cinemarketer - Canjeaste un premio en " + cine, body);
+    }
 }
