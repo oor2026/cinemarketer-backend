@@ -34,5 +34,6 @@ public enum NotificationType {
     MOVIE_RELEASED_EXPECTED,   // Se estrenó una película que estabas esperando (expectativa 4-5)
     TRIVIA_SUPERADO,           // Alguien te superó en el ranking de Trivia de Películas
     TRIVIA_SERIES_SUPERADO,    // Alguien te superó en el ranking de Trivia de Series
-    VISITA_REGISTRADA          // El cine registró tu visita (escaneo de la credencial en la puerta)
+    VISITA_REGISTRADA,         // El cine registró tu visita (escaneo de la credencial en la puerta)
+    CANJE_GENERADO             // La persona canjeó visitas por un premio de un cine
 }

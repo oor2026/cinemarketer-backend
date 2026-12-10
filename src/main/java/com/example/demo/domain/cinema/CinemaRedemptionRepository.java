@@ -31,4 +31,6 @@ public interface CinemaRedemptionRepository extends JpaRepository<CinemaRedempti
             + "where r.cinemaId = :cinemaId and r.status <> com.example.demo.domain.cinema.CanjeEstado.ANULADO "
             + "group by r.prizeName order by count(r) desc")
     List<Object[]> canjesPorPremio(@Param("cinemaId") Long cinemaId);
+
+    java.util.List<CinemaRedemption> findByUserIdOrderByCreatedAtDesc(Long userId);
 }

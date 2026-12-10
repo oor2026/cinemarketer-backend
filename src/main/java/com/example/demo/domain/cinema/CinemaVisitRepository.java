@@ -22,4 +22,8 @@ public interface CinemaVisitRepository extends JpaRepository<CinemaVisit, Long> 
             where v.cinemaId = :cinemaId
             """)
     java.util.List<VisitaFila> filasParaMetricas(@Param("cinemaId") Long cinemaId);
+
+    /** Cines donde la persona tiene al menos una visita. */
+    @Query("select distinct v.cinemaId from CinemaVisit v where v.userId = :userId")
+    java.util.List<Long> cinesDeLaPersona(@Param("userId") Long userId);
 }

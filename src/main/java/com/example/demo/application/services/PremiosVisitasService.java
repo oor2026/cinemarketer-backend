@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -18,6 +19,15 @@ public class PremiosVisitasService {
     /** Estado de un premio para una persona: cuántas visitas le faltan y si puede canjear. */
     public record Progreso(Long premioId, String nombre, String descripcion, int visitasRequeridas,
                            long visitasDisponibles, boolean puedeCanjear, boolean pendiente) {}
+
+    /** Un canje de la persona, para mostrarle su historial. */
+    public record CanjeResumen(Long id, String premio, String estado, String creado, String entregado) {}
+
+    /** Todo lo que ve la persona de un cine: sus visitas, su avance en cada premio y sus canjes. */
+    public record CineProgreso(Long cinemaId, String cine, String logoUrl, long visitas, long visitasDisponibles,
+                               List<Progreso> premios, List<CanjeResumen> canjes) {}
+
+    public record CanjeHistorial(Long id, String premio, String cine, String estado, long visitasUsadas, String creado) {}
 
     private final CinemaPrizeRepository prizeRepo;
     private final CinemaRedemptionRepository redemptionRepo;
@@ -77,6 +87,40 @@ public class PremiosVisitasService {
         } catch (DataIntegrityViolationException e) {
             throw new IllegalStateException("Ya tenés este canje pendiente. Presentate en el cine para retirarlo.");
         }
+    }
+
+    /** Los cines donde la persona tiene visitas, con su avance hacia los premios. El de más visitas primero. */
+    @Transactional(readOnly = true)
+    public List<CineProgreso> misCines(Long userId) {
+        List<CineProgreso> r = new ArrayList<>();
+        for (Cinema c : cinemaRepo.findAllById(visitRepo.cinesDeLaPersona(userId))) {
+            if (!Boolean.TRUE.equals(c.getActive())) continue;
+            List<CanjeResumen> canjes = redemptionRepo
+                    .findByUserIdAndCinemaIdOrderByCreatedAtDesc(userId, c.getId()).stream().limit(5)
+                    .map(x -> new CanjeResumen(x.getId(), x.getPrizeName(), x.getStatus().name(),
+                            x.getCreatedAt() == null ? null : x.getCreatedAt().toString(),
+                            x.getDeliveredAt() == null ? null : x.getDeliveredAt().toString()))
+                    .toList();
+            r.add(new CineProgreso(c.getId(), c.getName(), c.getLogoUrl(),
+                    visitRepo.countByUserIdAndCinemaId(userId, c.getId()),
+                    visitasDisponibles(userId, c.getId()), progreso(userId, c.getId()), canjes));
+        }
+        r.sort((a, b) -> Long.compare(b.visitas(), a.visitas()));
+        return r;
+    }
+
+    /** Todos los canjes por visitas de la persona (de todos los cines), del más nuevo al más viejo. */
+    public List<CanjeHistorial> misCanjes(Long userId) {
+        List<CinemaRedemption> canjes = redemptionRepo.findByUserIdOrderByCreatedAtDesc(userId);
+        java.util.Map<Long, String> cines = new java.util.HashMap<>();
+        cinemaRepo.findAllById(canjes.stream().map(CinemaRedemption::getCinemaId).collect(java.util.stream.Collectors.toSet()))
+                .forEach(c -> cines.put(c.getId(), c.getName()));
+        List<CanjeHistorial> out = new ArrayList<>();
+        for (CinemaRedemption r : canjes) {
+            out.add(new CanjeHistorial(r.getId(), r.getPrizeName(), cines.getOrDefault(r.getCinemaId(), "Cine"),
+                    r.getStatus().name(), r.getVisitsUsed(), r.getCreatedAt() == null ? null : r.getCreatedAt().toString()));
+        }
+        return out;
     }
 
     /** Anula un canje pendiente. Las visitas vuelven a la persona. El motivo queda registrado. */
