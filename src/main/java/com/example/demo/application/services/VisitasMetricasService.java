@@ -26,10 +26,15 @@ public class VisitasMetricasService {
 
     private final CinemaVisitRepository visitRepo;
     private final CineStaffRepository staffRepo;
+    private final CinemaPrizeRepository prizeRepo;
+    private final CinemaRedemptionRepository redemptionRepo;
 
-    public VisitasMetricasService(CinemaVisitRepository visitRepo, CineStaffRepository staffRepo) {
+    public VisitasMetricasService(CinemaVisitRepository visitRepo, CineStaffRepository staffRepo,
+                                  CinemaPrizeRepository prizeRepo, CinemaRedemptionRepository redemptionRepo) {
         this.visitRepo = visitRepo;
         this.staffRepo = staffRepo;
+        this.prizeRepo = prizeRepo;
+        this.redemptionRepo = redemptionRepo;
     }
 
     @Transactional(readOnly = true)
@@ -82,16 +87,7 @@ public class VisitasMetricasService {
         retencion.put("porcentaje", base == 0 ? 0 : (int) Math.round(100.0 * volvieron / base));
         retencion.put("base", base);
 
-        // Premios y canjes: todavía no existe el modelo de canje; la estructura queda lista.
-        Map<String, Object> premios = new LinkedHashMap<>();
-        premios.put("disponible", false);
-        premios.put("generados", 0);
-        premios.put("entregados", 0);
-        premios.put("pendientes", 0);
-        premios.put("vencidos", 0);
-        premios.put("tope", 0);
-        premios.put("porPremio", List.of());
-        premios.put("cercaDelPremio", null);
+        Map<String, Object> premios = premios(cinemaId, visitasPorPersona);
 
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("periodos", periodos);
@@ -203,6 +199,49 @@ public class VisitasMetricasService {
         p.put("peliculas", peliculas);
         p.put("generos", generos);
         return p;
+    }
+
+    /** Sección D: canjes por estado, por premio y personas a una visita de algún premio activo. */
+    private Map<String, Object> premios(Long cinemaId, Map<Long, Integer> visitasPorPersona) {
+        List<CinemaPrize> activos = prizeRepo.findByCinemaIdAndActiveTrueOrderByVisitsRequiredAsc(cinemaId);
+
+        Map<CanjeEstado, Long> porEstado = new EnumMap<>(CanjeEstado.class);
+        for (Object[] f : redemptionRepo.contarPorEstado(cinemaId)) {
+            porEstado.put((CanjeEstado) f[0], ((Number) f[1]).longValue());
+        }
+        long pendientes = porEstado.getOrDefault(CanjeEstado.PENDIENTE, 0L);
+        long entregados = porEstado.getOrDefault(CanjeEstado.ENTREGADO, 0L);
+        long vencidos = porEstado.getOrDefault(CanjeEstado.VENCIDO, 0L);
+        long generados = pendientes + entregados + vencidos;
+
+        List<Map<String, Object>> porPremio = redemptionRepo.canjesPorPremio(cinemaId).stream()
+                .map(f -> Map.<String, Object>of("nombre", f[0], "canjes", f[1])).toList();
+
+        // Personas que están a una sola visita de algún premio activo.
+        Integer cerca = null;
+        if (!activos.isEmpty()) {
+            Map<Long, Long> consumidas = new HashMap<>();
+            for (Object[] f : redemptionRepo.consumidasPorPersona(cinemaId, CanjeEstado.ANULADO)) {
+                consumidas.put((Long) f[0], ((Number) f[1]).longValue());
+            }
+            int n = 0;
+            for (Map.Entry<Long, Integer> e : visitasPorPersona.entrySet()) {
+                long disponibles = e.getValue() - consumidas.getOrDefault(e.getKey(), 0L);
+                if (activos.stream().anyMatch(p -> disponibles == p.getVisitsRequired() - 1)) n++;
+            }
+            cerca = n;
+        }
+
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("disponible", !activos.isEmpty() || generados > 0);
+        r.put("generados", generados);
+        r.put("entregados", entregados);
+        r.put("pendientes", pendientes);
+        r.put("vencidos", vencidos);
+        r.put("tope", 0);
+        r.put("porPremio", porPremio);
+        r.put("cercaDelPremio", cerca);
+        return r;
     }
 
     private static List<VisitaFila> filtrar(List<VisitaFila> todas, LocalDate desde, LocalDate hasta) {
