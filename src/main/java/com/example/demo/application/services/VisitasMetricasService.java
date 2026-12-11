@@ -27,7 +27,7 @@ public class VisitasMetricasService {
     private static final String[] DIAS = {"lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"};
     private static final LocalTime CORTE_NOCHE = LocalTime.of(19, 0);
 
-    private static final int MINIMO_PUBLICO = 20;
+    private static final int MINIMO_PUBLICO = 10;
     private static final long TTL_PUBLICO_MS = 10 * 60 * 1000L;
 
     private record CachePublico(long momento, int personas, Map<String, Object> datos) {}
