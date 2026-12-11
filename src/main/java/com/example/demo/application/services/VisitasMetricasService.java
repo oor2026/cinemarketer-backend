@@ -12,6 +12,9 @@ import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.stream.Collectors;
+import com.example.demo.domain.review.AdnCinefiloService;
+import com.example.demo.domain.user.User;
+import com.example.demo.domain.user.UserRepository;
 
 /**
  * Métricas del programa de visitas de un cine (actividad, público, programación y premios).
@@ -24,17 +27,32 @@ public class VisitasMetricasService {
     private static final String[] DIAS = {"lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"};
     private static final LocalTime CORTE_NOCHE = LocalTime.of(19, 0);
 
+    private static final int MINIMO_PUBLICO = 20;
+    private static final long TTL_PUBLICO_MS = 10 * 60 * 1000L;
+
+    private record CachePublico(long momento, int personas, Map<String, Object> datos) {}
+
+    private final Map<Long, CachePublico> cachePublico = new java.util.concurrent.ConcurrentHashMap<>();
+
     private final CinemaVisitRepository visitRepo;
     private final CineStaffRepository staffRepo;
     private final CinemaPrizeRepository prizeRepo;
     private final CinemaRedemptionRepository redemptionRepo;
+    private final UserRepository userRepository;
+    private final CinemaRepository cinemaRepository;
+    private final AdnCinefiloService adnCinefiloService;
 
     public VisitasMetricasService(CinemaVisitRepository visitRepo, CineStaffRepository staffRepo,
-                                  CinemaPrizeRepository prizeRepo, CinemaRedemptionRepository redemptionRepo) {
+                                  CinemaPrizeRepository prizeRepo, CinemaRedemptionRepository redemptionRepo,
+                                  UserRepository userRepository, CinemaRepository cinemaRepository,
+                                  AdnCinefiloService adnCinefiloService) {
         this.visitRepo = visitRepo;
         this.staffRepo = staffRepo;
         this.prizeRepo = prizeRepo;
         this.redemptionRepo = redemptionRepo;
+        this.userRepository = userRepository;
+        this.cinemaRepository = cinemaRepository;
+        this.adnCinefiloService = adnCinefiloService;
     }
 
     @Transactional(readOnly = true)
@@ -88,6 +106,7 @@ public class VisitasMetricasService {
         retencion.put("base", base);
 
         Map<String, Object> premios = premios(cinemaId, visitasPorPersona);
+        Map<String, Object> publico = publico(cinemaId, visitasPorPersona.keySet());
 
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("periodos", periodos);
@@ -96,6 +115,7 @@ public class VisitasMetricasService {
         r.put("retencion", retencion);
         r.put("dormidos", dormidos);
         r.put("premios", premios);
+        r.put("publico", publico);
         return r;
     }
 
@@ -242,6 +262,132 @@ public class VisitasMetricasService {
         r.put("porPremio", porPremio);
         r.put("cercaDelPremio", cerca);
         return r;
+    }
+
+    /**
+     * Perfil del público: zona de origen, edad y género principal del ADN cinéfilo, siempre en porcentajes.
+     * Por debajo del mínimo de personas no se devuelve ningún dato (solo la cantidad y que no está habilitado).
+     */
+    private Map<String, Object> publico(Long cinemaId, Set<Long> ids) {
+        int n = ids.size();
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("personas", n);
+        r.put("minimo", MINIMO_PUBLICO);
+        r.put("habilitado", n >= MINIMO_PUBLICO);
+        if (n < MINIMO_PUBLICO) return r;
+
+        long ahora = System.currentTimeMillis();
+        CachePublico guardado = cachePublico.get(cinemaId);
+        if (guardado != null && guardado.personas() == n && ahora - guardado.momento() < TTL_PUBLICO_MS) {
+            return guardado.datos();
+        }
+
+        List<User> usuarios = userRepository.findAllById(ids);
+        Cinema cine = cinemaRepository.findById(cinemaId).orElse(null);
+        String cineCiudad = cine == null ? "" : normalizar(cine.getCity());
+        String cineProvincia = cine == null ? "" : normalizar(cine.getProvince());
+        LocalDate hoy = LocalDate.now(ZONA);
+
+        // ----- Zona de origen -----
+        int ciudad = 0, provincia = 0, otras = 0, zonaSinDato = 0;
+        Map<String, Integer> porLocalidad = new HashMap<>();
+        Map<String, String> nombreLocalidad = new HashMap<>();
+        // ----- Edad -----
+        int[] edades = new int[5];
+        int edadSinDato = 0;
+        // ----- Gusto (género principal del ADN) -----
+        Map<String, Integer> gustos = new HashMap<>();
+        int gustoSinDato = 0;
+
+        for (User u : usuarios) {
+            String loc = normalizar(u.getLocalidad());
+            String prov = normalizar(u.getProvincia());
+            if (loc.isEmpty() && prov.isEmpty()) {
+                zonaSinDato++;
+            } else {
+                if (!loc.isEmpty() && loc.equals(cineCiudad)) ciudad++;
+                else if (!prov.isEmpty() && prov.equals(cineProvincia)) provincia++;
+                else otras++;
+                if (!loc.isEmpty()) {
+                    porLocalidad.merge(loc, 1, Integer::sum);
+                    nombreLocalidad.putIfAbsent(loc, u.getLocalidad().trim());
+                }
+            }
+
+            if (u.getBirthDate() == null) {
+                edadSinDato++;
+            } else {
+                int edad = java.time.Period.between(u.getBirthDate(), hoy).getYears();
+                if (edad < 0 || edad > 110) edadSinDato++;
+                else edades[edad < 25 ? 0 : edad < 35 ? 1 : edad < 45 ? 2 : edad < 55 ? 3 : 4]++;
+            }
+
+            String genero = null;
+            try {
+                var adn = adnCinefiloService.calcular(u.getId());
+                if (adn != null && !adn.isEmpty()) genero = adn.get(0).genero();
+            } catch (Exception e) { /* sin ADN: cuenta como sin dato */ }
+            if (genero == null || genero.isBlank()) gustoSinDato++;
+            else gustos.merge(genero, 1, Integer::sum);
+        }
+
+        int total = usuarios.size();
+        int conZona = total - zonaSinDato;
+        int conEdad = total - edadSinDato;
+        int conGusto = total - gustoSinDato;
+
+        Map<String, Object> zona = new LinkedHashMap<>();
+        zona.put("ciudad", cine == null || cine.getCity() == null ? "" : cine.getCity());
+        zona.put("pctCiudad", pct(ciudad, conZona));
+        zona.put("pctProvincia", pct(provincia, conZona));
+        zona.put("pctOtras", pct(otras, conZona));
+        zona.put("pctSinDato", pct(zonaSinDato, total));
+        int agrupadas = 0;
+        List<Map<String, Object>> localidades = new ArrayList<>();
+        for (Map.Entry<String, Integer> e : porLocalidad.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).toList()) {
+            if (e.getValue() < 3 || localidades.size() >= 6) { agrupadas += e.getValue(); continue; }
+            localidades.add(Map.<String, Object>of("nombre", nombreLocalidad.get(e.getKey()), "porcentaje", pct(e.getValue(), conZona)));
+        }
+        if (agrupadas > 0) localidades.add(Map.<String, Object>of("nombre", "Otras localidades", "porcentaje", pct(agrupadas, conZona)));
+        zona.put("localidades", localidades);
+
+        String[] rangos = {"Menos de 25", "25 a 34", "35 a 44", "45 a 54", "55 o más"};
+        List<Map<String, Object>> porEdad = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            porEdad.add(Map.<String, Object>of("rango", rangos[i], "porcentaje", pct(edades[i], conEdad)));
+        }
+        Map<String, Object> edad = new LinkedHashMap<>();
+        edad.put("rangos", porEdad);
+        edad.put("pctSinDato", pct(edadSinDato, total));
+
+        int otrosGustos = 0;
+        List<Map<String, Object>> gusto = new ArrayList<>();
+        for (Map.Entry<String, Integer> e : gustos.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).toList()) {
+            if (e.getValue() < 3 || gusto.size() >= 6) { otrosGustos += e.getValue(); continue; }
+            gusto.add(Map.<String, Object>of("genero", e.getKey(), "porcentaje", pct(e.getValue(), conGusto)));
+        }
+        if (otrosGustos > 0) gusto.add(Map.<String, Object>of("genero", "Otros", "porcentaje", pct(otrosGustos, conGusto)));
+        Map<String, Object> gustoMap = new LinkedHashMap<>();
+        gustoMap.put("generos", gusto);
+        gustoMap.put("pctSinDato", pct(gustoSinDato, total));
+
+        r.put("zona", zona);
+        r.put("edad", edad);
+        r.put("gusto", gustoMap);
+        cachePublico.put(cinemaId, new CachePublico(ahora, n, r));
+        return r;
+    }
+
+    private static int pct(int parte, int base) {
+        return base <= 0 ? 0 : (int) Math.round(100.0 * parte / base);
+    }
+
+    private static String normalizar(String texto) {
+        if (texto == null) return "";
+        return java.text.Normalizer.normalize(texto, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).trim();
     }
 
     private static List<VisitaFila> filtrar(List<VisitaFila> todas, LocalDate desde, LocalDate hasta) {

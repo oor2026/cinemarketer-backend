@@ -33,4 +33,15 @@ public interface CinemaRedemptionRepository extends JpaRepository<CinemaRedempti
     List<Object[]> canjesPorPremio(@Param("cinemaId") Long cinemaId);
 
     java.util.List<CinemaRedemption> findByUserIdOrderByCreatedAtDesc(Long userId);
+
+
+    /** Pasa un canje de PENDIENTE a ENTREGADO en una sola operación. Devuelve 1 si lo logró, 0 si ya no estaba pendiente. */
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update CinemaRedemption r set r.status = :nuevo, r.deliveredAt = :cuando, "
+            + "r.deliveredBy = :staff, r.deliveryScreeningId = :funcion "
+            + "where r.id = :id and r.userId = :user and r.cinemaId = :cine and r.status = :actual")
+    int marcarEntregado(@Param("id") Long id, @Param("user") Long user, @Param("cine") Long cine,
+                        @Param("actual") CanjeEstado actual, @Param("nuevo") CanjeEstado nuevo,
+                        @Param("cuando") java.time.LocalDateTime cuando, @Param("staff") Long staff,
+                        @Param("funcion") Long funcion);
 }

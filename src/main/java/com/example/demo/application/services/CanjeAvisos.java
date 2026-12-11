@@ -70,4 +70,60 @@ public class CanjeAvisos {
             log.warn("No se pudo enviar el mail de canje al usuario {}: {}", userId, e.getMessage());
         }
     }
+
+
+    /** Aviso cuando un administrador anula un canje. Mismo mecanismo: después del commit, en otro hilo, sin lanzar error. */
+    public void anulado(Long userId, Long cinemaId, String premio, long visitasDevueltas) {
+        Runnable envio = () -> EXEC.submit(() -> enviarAnulado(userId, cinemaId, premio, visitasDevueltas));
+        try {
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override public void afterCommit() { envio.run(); }
+                });
+            } else {
+                envio.run();
+            }
+        } catch (Exception e) {
+            log.warn("No se pudo programar el aviso de anulación al usuario {}: {}", userId, e.getMessage());
+        }
+    }
+
+
+    /** Aviso cuando el premio se entrega. Mismo mecanismo: después del commit, en otro hilo, sin lanzar error. */
+    public void entregado(Long userId, Long cinemaId, String premio) {
+        Runnable envio = () -> EXEC.submit(() -> enviarEntregado(userId, cinemaId, premio));
+        try {
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override public void afterCommit() { envio.run(); }
+                });
+            } else {
+                envio.run();
+            }
+        } catch (Exception e) {
+            log.warn("No se pudo programar el aviso de entrega al usuario {}: {}", userId, e.getMessage());
+        }
+    }
+
+    private void enviarEntregado(Long userId, Long cinemaId, String premio) {
+        User u = userRepository.findById(userId).orElse(null);
+        if (u == null) return;
+        String cine = cinemaRepository.findById(cinemaId).map(Cinema::getName).orElse("el cine");
+        try {
+            notificationService.crearCanjeEntregado(u, cine, premio);
+        } catch (Exception e) {
+            log.warn("No se pudo crear la notificación de entrega del usuario {}: {}", userId, e.getMessage());
+        }
+    }
+
+    private void enviarAnulado(Long userId, Long cinemaId, String premio, long visitasDevueltas) {
+        User u = userRepository.findById(userId).orElse(null);
+        if (u == null) return;
+        String cine = cinemaRepository.findById(cinemaId).map(Cinema::getName).orElse("el cine");
+        try {
+            notificationService.crearCanjeAnulado(u, cine, premio, visitasDevueltas);
+        } catch (Exception e) {
+            log.warn("No se pudo crear la notificación de anulación del usuario {}: {}", userId, e.getMessage());
+        }
+    }
 }

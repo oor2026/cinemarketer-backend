@@ -872,6 +872,49 @@ public class NotificationService {
         }
     }
 
+
+    public void crearCanjeAnulado(User receptor, String cine, String premio, long visitasDevueltas) {
+        String cineSeguro = limpiar(cine, "el cine");
+        String premioSeguro = limpiar(premio, "tu premio");
+        String devolucion = visitasDevueltas == 1 ? "Tu visita volvió a tu cuenta."
+                : "Tus " + visitasDevueltas + " visitas volvieron a tu cuenta.";
+        String msg = "Se anuló tu canje de «" + premioSeguro + "» en " + cineSeguro + ". " + devolucion;
+
+        Notification n = new Notification();
+        n.setUser(receptor);
+        n.setActorName(cineSeguro);
+        n.setType(NotificationType.CANJE_ANULADO);
+        n.setMessage(msg);
+        n.setReferenceType("CANJE");
+        notificationRepository.save(n);
+
+        try {
+            webPushService.sendToUser(receptor.getId(), "↩️ Cinemarketer", msg, ICON);
+        } catch (Exception e) {
+            log.warn("No se pudo enviar el push de canje anulado al usuario {}: {}", receptor.getId(), e.getMessage());
+        }
+    }
+
+    public void crearCanjeEntregado(User receptor, String cine, String premio) {
+        String cineSeguro = limpiar(cine, "el cine");
+        String premioSeguro = limpiar(premio, "tu premio");
+        String msg = "Retiraste «" + premioSeguro + "» en " + cineSeguro + ". ¡Que lo disfrutes!";
+
+        Notification n = new Notification();
+        n.setUser(receptor);
+        n.setActorName(cineSeguro);
+        n.setType(NotificationType.CANJE_ENTREGADO);
+        n.setMessage(msg);
+        n.setReferenceType("CANJE");
+        notificationRepository.save(n);
+
+        try {
+            webPushService.sendToUser(receptor.getId(), "✅ Cinemarketer", msg, ICON);
+        } catch (Exception e) {
+            log.warn("No se pudo enviar el push de canje entregado al usuario {}: {}", receptor.getId(), e.getMessage());
+        }
+    }
+
     private static String limpiar(String texto, String porDefecto) {
         if (texto == null) return porDefecto;
         String t = texto.replace("<", "").replace(">", "").trim();
