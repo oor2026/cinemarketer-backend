@@ -33,13 +33,16 @@ public class PremiosVisitasService {
     private final CinemaRedemptionRepository redemptionRepo;
     private final CinemaVisitRepository visitRepo;
     private final CinemaRepository cinemaRepo;
+    private final CanjeAvisos canjeAvisos;
 
     public PremiosVisitasService(CinemaPrizeRepository prizeRepo, CinemaRedemptionRepository redemptionRepo,
-                                 CinemaVisitRepository visitRepo, CinemaRepository cinemaRepo) {
+                                 CinemaVisitRepository visitRepo, CinemaRepository cinemaRepo,
+                                 CanjeAvisos canjeAvisos) {
         this.prizeRepo = prizeRepo;
         this.redemptionRepo = redemptionRepo;
         this.visitRepo = visitRepo;
         this.cinemaRepo = cinemaRepo;
+        this.canjeAvisos = canjeAvisos;
     }
 
     /** Visitas de la persona en el cine que todavía no gastó en canjes. */
@@ -133,5 +136,36 @@ public class PremiosVisitasService {
         r.setCancelledAt(LocalDateTime.now());
         r.setCancelReason(motivo);
         return redemptionRepo.save(r);
+    }
+
+
+    /** Canjes pendientes de entrega que la persona tiene en un cine. */
+    @Transactional(readOnly = true)
+    public List<CinemaRedemption> pendientes(Long userId, Long cinemaId) {
+        return redemptionRepo.findByUserIdAndCinemaIdOrderByCreatedAtDesc(userId, cinemaId).stream()
+                .filter(x -> x.getStatus() == CanjeEstado.PENDIENTE).toList();
+    }
+
+    /**
+     * Entrega un canje pendiente. La marca es una sola operación en la base: si dos celulares lo intentan a la vez,
+     * solo uno lo logra. Avisa a la persona una vez confirmada la entrega.
+     * staffId y screeningId van en null cuando la entrega se marca a mano desde el admin.
+     */
+    @Transactional
+    public CinemaRedemption entregar(Long userId, Long canjeId, Long cinemaId, Long staffId, Long screeningId) {
+        int n = redemptionRepo.marcarEntregado(canjeId, userId, cinemaId, CanjeEstado.PENDIENTE,
+                CanjeEstado.ENTREGADO, LocalDateTime.now(), staffId, screeningId);
+        if (n == 0) throw new IllegalStateException("Este canje ya no está pendiente.");
+        CinemaRedemption r = redemptionRepo.findById(canjeId).orElseThrow();
+        canjeAvisos.entregado(r.getUserId(), r.getCinemaId(), r.getPrizeName());
+        return r;
+    }
+
+    /** Entrega marcada a mano desde el admin de Cinemarketer (respaldo cuando no se validó en la puerta). */
+    @Transactional
+    public CinemaRedemption entregarManual(Long canjeId) {
+        CinemaRedemption r = redemptionRepo.findById(canjeId)
+                .orElseThrow(() -> new IllegalArgumentException("Canje no encontrado."));
+        return entregar(r.getUserId(), canjeId, r.getCinemaId(), null, null);
     }
 }

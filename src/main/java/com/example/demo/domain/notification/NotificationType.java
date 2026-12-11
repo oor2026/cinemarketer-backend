@@ -35,5 +35,7 @@ public enum NotificationType {
     TRIVIA_SUPERADO,           // Alguien te superó en el ranking de Trivia de Películas
     TRIVIA_SERIES_SUPERADO,    // Alguien te superó en el ranking de Trivia de Series
     VISITA_REGISTRADA,         // El cine registró tu visita (escaneo de la credencial en la puerta)
-    CANJE_GENERADO             // La persona canjeó visitas por un premio de un cine
+    CANJE_GENERADO,            // La persona canjeó visitas por un premio de un cine
+    CANJE_ANULADO,             // Un administrador anuló el canje y las visitas volvieron a la persona
+    CANJE_ENTREGADO            // El cine entregó el premio canjeado
 }

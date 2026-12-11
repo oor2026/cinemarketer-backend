@@ -1,6 +1,8 @@
 package com.example.demo.web.controllers;
 
 import com.example.demo.application.services.PremiosVisitasService;
+import com.example.demo.application.services.CanjeAvisos;
+import com.example.demo.domain.user.UserRepository;
 import com.example.demo.domain.cinema.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,13 +23,18 @@ public class AdminVisitasController {
     private final CinemaPrizeRepository prizeRepo;
     private final CinemaRedemptionRepository redemptionRepo;
     private final PremiosVisitasService premiosService;
+    private final CanjeAvisos canjeAvisos;
+    private final UserRepository userRepository;
 
     public AdminVisitasController(CinemaRepository cinemaRepo, CinemaPrizeRepository prizeRepo,
-                                  CinemaRedemptionRepository redemptionRepo, PremiosVisitasService premiosService) {
+                                  CinemaRedemptionRepository redemptionRepo, PremiosVisitasService premiosService,
+                                  CanjeAvisos canjeAvisos, UserRepository userRepository) {
         this.cinemaRepo = cinemaRepo;
         this.prizeRepo = prizeRepo;
         this.redemptionRepo = redemptionRepo;
         this.premiosService = premiosService;
+        this.canjeAvisos = canjeAvisos;
+        this.userRepository = userRepository;
     }
 
     private static ResponseEntity<Map<String, Object>> error(String msg) {
@@ -118,22 +125,42 @@ public class AdminVisitasController {
         return ResponseEntity.ok(premioDto(prizeRepo.save(p)));
     }
 
-    /** Últimos 200 canjes del cine. */
+    /** Últimos 200 canjes del cine, con el nombre de la persona. */
     @GetMapping("/cines/{cinemaId}/canjes")
     public ResponseEntity<?> canjes(@PathVariable Long cinemaId) {
         if (!cinemaRepo.existsById(cinemaId)) return error("Cine no encontrado");
-        return ResponseEntity.ok(redemptionRepo.findTop200ByCinemaIdOrderByCreatedAtDesc(cinemaId)
-                .stream().map(this::canjeDto).toList());
+        List<CinemaRedemption> canjes = redemptionRepo.findTop200ByCinemaIdOrderByCreatedAtDesc(cinemaId);
+        Map<Long, String> nombres = new java.util.HashMap<>();
+        userRepository.findAllById(canjes.stream().map(CinemaRedemption::getUserId).collect(java.util.stream.Collectors.toSet()))
+                .forEach(u -> nombres.put(u.getId(), u.getName()));
+        return ResponseEntity.ok(canjes.stream().map(c -> {
+            Map<String, Object> m = canjeDto(c);
+            m.put("userName", nombres.get(c.getUserId()));
+            return m;
+        }).toList());
     }
 
-    /** Body: { "motivo": "..." } (obligatorio: queda como trazabilidad). */
+    /** Body: { "motivo": "..." } (obligatorio: queda como trazabilidad; la persona no lo ve). */
     @PostMapping("/canjes/{id}/anular")
     public ResponseEntity<?> anular(@PathVariable Long id, @RequestBody Map<String, Object> b) {
         String motivo = texto(b, "motivo");
         if (motivo == null || motivo.isEmpty()) return error("Indicá el motivo de la anulación");
         if (motivo.length() > 200) return error("El motivo es demasiado largo (máximo 200 caracteres)");
         try {
-            return ResponseEntity.ok(canjeDto(premiosService.anular(id, motivo)));
+            CinemaRedemption r = premiosService.anular(id, motivo);
+            canjeAvisos.anulado(r.getUserId(), r.getCinemaId(), r.getPrizeName(), r.getVisitsUsed());
+            return ResponseEntity.ok(canjeDto(r));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return error(e.getMessage());
+        }
+    }
+
+
+    /** Marca un canje pendiente como entregado a mano (respaldo si no se validó en la puerta). */
+    @PostMapping("/canjes/{id}/entregar")
+    public ResponseEntity<?> entregar(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(canjeDto(premiosService.entregarManual(id)));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return error(e.getMessage());
         }

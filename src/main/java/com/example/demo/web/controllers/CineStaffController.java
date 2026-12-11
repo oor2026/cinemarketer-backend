@@ -133,7 +133,11 @@ public class CineStaffController {
         return ResponseEntity.ok(Map.of("ok", true));
     }
 
-    /** Body: { "t": token del QR, "f": id de la función elegida (opcional) }. El cine sale de la cuenta, no del pedido. */
+    /**
+     * Body: { "t": token del QR, "f": id de la función elegida (opcional),
+     * "c": id del canje a entregar (opcional), "a": "VISITA" para registrar visita aunque haya premios (opcional) }.
+     * El cine sale de la cuenta, no del pedido.
+     */
     @PostMapping("/escanear")
     public ResponseEntity<?> escanear(@RequestBody Map<String, String> body) {
         CineStaff s = actual();
@@ -146,9 +150,15 @@ public class CineStaffController {
             String f = body.get("f");
             if (f != null && !f.isBlank()) funcionId = Long.valueOf(f.trim());
         } catch (NumberFormatException ignore) { }
+        Long canjeId = null;
+        try {
+            String c = body.get("c");
+            if (c != null && !c.isBlank()) canjeId = Long.valueOf(c.trim());
+        } catch (NumberFormatException ignore) { }
+        boolean soloVisita = "VISITA".equals(body.get("a"));
         return ResponseEntity.ok()
                 .header("Cache-Control", "no-store")
-                .body(visitaService.registrarEn(cine, body.get("t"), funcionId, s.getId()));
+                .body(visitaService.registrarEn(cine, body.get("t"), funcionId, s.getId(), canjeId, soloVisita));
     }
 
     /** Resumen mínimo para el panel del administrador del cine (se amplía más adelante). */
@@ -159,7 +169,11 @@ public class CineStaffController {
         Long id = s.getCinemaId();
         Map<String, Object> r = new LinkedHashMap<>(info(s));
         r.put("visitasTotales", visitRepo.countByCinemaId(id));
-        r.put("visitasHoy", visitRepo.countByCinemaIdAndVisitedAtAfter(id, LocalDate.now().atStartOfDay()));
+        // Inicio del día en Buenos Aires, expresado en la hora del servidor (con la que se guarda visited_at).
+        LocalDateTime inicioHoy = LocalDate.now(java.time.ZoneId.of("America/Argentina/Buenos_Aires"))
+                .atStartOfDay(java.time.ZoneId.of("America/Argentina/Buenos_Aires"))
+                .withZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDateTime();
+        r.put("visitasHoy", visitRepo.countByCinemaIdAndVisitedAtAfter(id, inicioHoy));
         r.put("visitasUltimos7Dias", visitRepo.countByCinemaIdAndVisitedAtAfter(id, LocalDateTime.now().minusDays(7)));
         return ResponseEntity.ok(r);
     }
