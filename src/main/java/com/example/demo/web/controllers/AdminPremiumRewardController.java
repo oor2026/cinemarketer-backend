@@ -76,6 +76,15 @@ public class AdminPremiumRewardController {
     @PostMapping
     public ResponseEntity<?> create(@RequestBody Map<String, Object> body) {
         try {
+            String codeMode   = (String) body.get("codeMode");
+            String customCode = (String) body.get("customCode");
+            boolean esSorteo  = "SORTEO".equals(body.get("type"));
+            if (!esSorteo) {
+                String errorCodigo = AdminRewardController.validarCodigo(codeMode, customCode);
+                if (errorCodigo != null) {
+                    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", errorCodigo));
+                }
+            }
             PremiumReward reward = new PremiumReward();
             reward.setName((String) body.get("name"));
             reward.setDescription((String) body.get("description"));
@@ -145,6 +154,12 @@ public class AdminPremiumRewardController {
                 reward.setCompanionAllowed((Boolean) body.get("companionAllowed"));
 
             reward.setActive(true);
+
+            // Código de canje (los sorteos siempre quedan en RANDOM: no generan canje)
+            boolean personalizado = !esSorteo && "PERSONALIZADO".equals(codeMode);
+            reward.setCodeMode(personalizado ? "PERSONALIZADO" : "RANDOM");
+            reward.setCustomCode(personalizado ? customCode.trim() : null);
+
             PremiumReward saved = premiumRewardRepository.save(reward);
 
             // Notificar a todos los usuarios activos discriminando premium vs no premium
@@ -239,6 +254,22 @@ public class AdminPremiumRewardController {
             if (body.containsKey("requirements"))      reward.setRequirements((String) body.get("requirements"));
             if (body.containsKey("companionAllowed") && body.get("companionAllowed") != null)
                 reward.setCompanionAllowed((Boolean) body.get("companionAllowed"));
+
+            // Código de canje (solo si el formulario lo manda)
+            if (body.containsKey("codeMode")) {
+                String codeMode   = (String) body.get("codeMode");
+                String customCode = (String) body.get("customCode");
+                boolean esSorteo  = reward.getType() == PremiumRewardType.SORTEO;
+                if (!esSorteo) {
+                    String errorCodigo = AdminRewardController.validarCodigo(codeMode, customCode);
+                    if (errorCodigo != null) {
+                        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", errorCodigo));
+                    }
+                }
+                boolean personalizado = !esSorteo && "PERSONALIZADO".equals(codeMode);
+                reward.setCodeMode(personalizado ? "PERSONALIZADO" : "RANDOM");
+                reward.setCustomCode(personalizado ? customCode.trim() : null);
+            }
 
             return ResponseEntity.ok(premiumRewardRepository.save(reward));
 

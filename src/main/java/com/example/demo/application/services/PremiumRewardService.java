@@ -100,8 +100,10 @@ public class PremiumRewardService {
         reward.decreaseStock();
         premiumRewardRepository.save(reward);
 
-        // Registrar canje
-        String code = "PREM-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        // Registrar canje — código personalizado del premio (igual para todos) o uno random
+        String code = reward.usesCustomCode()
+                ? reward.getCustomCode()
+                : "PREM-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         PremiumRedemption redemption = new PremiumRedemption();
         redemption.setReward(reward);
         redemption.setUser(user);
