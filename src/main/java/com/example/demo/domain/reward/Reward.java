@@ -197,6 +197,19 @@ public class Reward {
     @Column(length = 200)
     private String organizer;
 
+    // --- Código de canje ---
+    // RANDOM: cada canje genera su propio código (CINE-XXXXXXXX).
+    // PERSONALIZADO: todos los canjes reciben customCode, el código que dio el negocio.
+    @Column(name = "code_mode", nullable = false, length = 15)
+    private String codeMode = "RANDOM";
+
+    @Column(name = "custom_code", length = 100)
+    private String customCode;
+
+    public boolean usesCustomCode() {
+        return "PERSONALIZADO".equals(codeMode) && customCode != null && !customCode.isBlank();
+    }
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();

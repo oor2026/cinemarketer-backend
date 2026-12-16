@@ -140,8 +140,10 @@ public class RedemptionController {
         reward.decreaseStock();
         rewardRepository.save(reward);
 
-        // Generar código único de canje
-        String code = "CINE-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        // Código de canje: el personalizado del premio (igual para todos) o uno random
+        String code = reward.usesCustomCode()
+                ? reward.getCustomCode()
+                : "CINE-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
 
         // Crear registro de canje
         Redemption redemption = new Redemption();

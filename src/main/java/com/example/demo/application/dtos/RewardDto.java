@@ -75,6 +75,11 @@ public class RewardDto {
     private Boolean transferable;
     private String organizer;
 
+    // Código de canje — solo lo completa AdminRewardController.
+    // RewardController (catálogo del usuario y público) no lo setea, así que ahí viaja en null.
+    private String codeMode;
+    private String customCode;
+
     // Campos calculados para el frontend
     private Boolean canRedeem;
     private Boolean isExpired;

@@ -56,7 +56,11 @@ public class AdminRewardController {
 
     @PostMapping
     @Transactional
-    public ResponseEntity<RewardDto> createReward(@RequestBody AdminRewardRequest request) {
+    public ResponseEntity<?> createReward(@RequestBody AdminRewardRequest request) {
+        String errorCodigo = validarCodigo(request.getCodeMode(), request.getCustomCode());
+        if (errorCodigo != null) {
+            return ResponseEntity.badRequest().body(Map.of("error", errorCodigo));
+        }
         Reward reward = new Reward();
         mapRequestToReward(request, reward);
         rewardRepository.save(reward);
@@ -85,8 +89,12 @@ public class AdminRewardController {
 
     @PutMapping("/{id}")
     @Transactional
-    public ResponseEntity<RewardDto> updateReward(@PathVariable Long id,
-                                                  @RequestBody AdminRewardRequest request) {
+    public ResponseEntity<?> updateReward(@PathVariable Long id,
+                                          @RequestBody AdminRewardRequest request) {
+        String errorCodigo = validarCodigo(request.getCodeMode(), request.getCustomCode());
+        if (errorCodigo != null) {
+            return ResponseEntity.badRequest().body(Map.of("error", errorCodigo));
+        }
         Reward reward = rewardRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Premio no encontrado"));
         mapRequestToReward(request, reward);
@@ -331,6 +339,11 @@ public class AdminRewardController {
         reward.setDeliveryMethod(req.getDeliveryMethod());
         reward.setPickupPoint(req.getPickupPoint());
         reward.setDeliveryCost(req.getDeliveryCost());
+
+        // Código de canje (ya validado en create/update)
+        boolean personalizado = "PERSONALIZADO".equals(req.getCodeMode());
+        reward.setCodeMode(personalizado ? "PERSONALIZADO" : "RANDOM");
+        reward.setCustomCode(personalizado ? req.getCustomCode().trim() : null);
     }
 
     private RewardDto toDto(Reward r, int userPoints) {
@@ -401,6 +414,10 @@ public class AdminRewardController {
         dto.setPickupPoint(r.getPickupPoint());
         dto.setDeliveryCost(r.getDeliveryCost());
 
+        // Código de canje (solo admin)
+        dto.setCodeMode(r.getCodeMode());
+        dto.setCustomCode(r.getCustomCode());
+
         // Incluir lista de imágenes
         List<RewardImage> images = rewardImageRepository
                 .findByRewardIdAndRewardTypeOrderByPrimaryDesc(r.getId(), "COMMON");
@@ -413,6 +430,22 @@ public class AdminRewardController {
         }).collect(Collectors.toList()));
 
         return dto;
+    }
+
+    // Valida el tipo de código de canje. Devuelve el mensaje de error, o null si está bien.
+    public static String validarCodigo(String codeMode, String customCode) {
+        if (!"RANDOM".equals(codeMode) && !"PERSONALIZADO".equals(codeMode)) {
+            return "Elegí el tipo de código de canje: random o personalizado";
+        }
+        if ("PERSONALIZADO".equals(codeMode)) {
+            if (customCode == null || customCode.isBlank()) {
+                return "Escribí el código personalizado";
+            }
+            if (customCode.trim().length() > 100) {
+                return "El código personalizado no puede superar los 100 caracteres";
+            }
+        }
+        return null;
     }
 
     private String generarCodigoDescuento() {

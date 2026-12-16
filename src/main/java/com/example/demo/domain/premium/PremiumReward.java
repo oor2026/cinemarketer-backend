@@ -175,6 +175,17 @@ public class PremiumReward {
     @Column(name = "delivery_cost", length = 50)
     private String deliveryCost; // GRATUITO, A_CARGO_GANADOR, COORDINAR_TERCERO
 
+    // --- Código de canje --- (mismo criterio que Reward; no aplica a SORTEO)
+    @Column(name = "code_mode", nullable = false, length = 15)
+    private String codeMode = "RANDOM";
+
+    @Column(name = "custom_code", length = 100)
+    private String customCode;
+
+    public boolean usesCustomCode() {
+        return "PERSONALIZADO".equals(codeMode) && customCode != null && !customCode.isBlank();
+    }
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();

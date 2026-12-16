@@ -63,4 +63,8 @@ public class AdminRewardRequest {
     private String deliveryMethod;
     private String pickupPoint;
     private String deliveryCost;
+
+    // Código de canje
+    private String codeMode;     // RANDOM o PERSONALIZADO
+    private String customCode;   // solo si es PERSONALIZADO
 }
