@@ -68,6 +68,21 @@ public class CloudinaryService {
     }
 
     /**
+     * Sube un audio (mp3, ogg, wav, m4a) y devuelve la URL pública.
+     * Cloudinary guarda los audios como recurso "video".
+     */
+    public String uploadAudio(MultipartFile file, String folder) throws IOException {
+        Map<?, ?> result = cloudinary.uploader().upload(
+                file.getBytes(),
+                ObjectUtils.asMap(
+                        "folder", folder,
+                        "resource_type", "video"
+                )
+        );
+        return (String) result.get("secure_url");
+    }
+
+    /**
      * Elimina una imagen de Cloudinary por su public_id
      */
     public void deleteImage(String imageUrl) throws IOException {
@@ -77,12 +92,20 @@ public class CloudinaryService {
         cloudinary.uploader().destroy(publicId, ObjectUtils.emptyMap());
     }
 
-    private String extractPublicId(String imageUrl) {
-        // URL formato: https://res.cloudinary.com/{cloud}/image/upload/v123/{folder}/{id}.jpg
-        String[] parts = imageUrl.split("/");
-        String fileWithExt = parts[parts.length - 1];
-        String folder = parts[parts.length - 2];
-        String fileName = fileWithExt.substring(0, fileWithExt.lastIndexOf('.'));
-        return folder + "/" + fileName;
+    /** Elimina un audio subido con uploadAudio. */
+    public void deleteAudio(String audioUrl) throws IOException {
+        if (audioUrl == null || audioUrl.isEmpty()) return;
+        cloudinary.uploader().destroy(extractPublicId(audioUrl), ObjectUtils.asMap("resource_type", "video"));
+    }
+
+    private String extractPublicId(String url) {
+        // URL formato: https://res.cloudinary.com/{cloud}/{image|video}/upload/v123/{carpeta}/{subcarpeta}/{id}.jpg
+        // El public_id es todo lo que va después de "upload/" (sin la versión "v123/" ni la extensión),
+        // así funciona con carpetas de cualquier profundidad (por ejemplo cinemarketer/juegos/tablero).
+        int i = url.indexOf("/upload/");
+        String resto = i >= 0 ? url.substring(i + "/upload/".length()) : url.substring(url.lastIndexOf('/') + 1);
+        if (resto.matches("^v\\d+/.*")) resto = resto.substring(resto.indexOf('/') + 1);
+        int punto = resto.lastIndexOf('.');
+        return punto > 0 ? resto.substring(0, punto) : resto;
     }
 }

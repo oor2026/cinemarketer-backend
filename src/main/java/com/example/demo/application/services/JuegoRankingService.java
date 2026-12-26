@@ -5,6 +5,9 @@ import com.example.demo.domain.juego.JuegoDescalificacionRepository;
 import com.example.demo.domain.juego.JuegoIntento;
 import com.example.demo.domain.juego.JuegoIntentoRepository;
 import com.example.demo.domain.juego.JuegoParticipante;
+import com.example.demo.domain.juego.JuegoCampaniaRepository;
+import com.example.demo.domain.juego.JuegoTableroEstado;
+import com.example.demo.domain.juego.JuegoTableroEstadoRepository;
 import com.example.demo.domain.user.User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +20,10 @@ import java.util.*;
  * los días. Orden: más aciertos, después menos tiempo, después quien jugó
  * primero. Lo usan la landing pública y el cierre del admin.
  * Funciona igual con o sin registro: todo se cuenta por participante.
+ *
+ * Tablero: el ranking sale de juego_tablero_estado. Orden: más puntos, después
+ * quien llegó a la meta, después menos tiros, después quien empezó primero.
+ * En la Fila, "aciertos" son los puntos y "tiempoMs" la cantidad de tiros.
  */
 @Service
 public class JuegoRankingService {
@@ -24,13 +31,19 @@ public class JuegoRankingService {
     private final JuegoIntentoRepository intentoRepository;
     private final JuegoDescalificacionRepository descalificacionRepository;
     private final JuegoParticipanteService participanteService;
+    private final JuegoCampaniaRepository campaniaRepository;
+    private final JuegoTableroEstadoRepository tableroEstadoRepository;
 
     public JuegoRankingService(JuegoIntentoRepository intentoRepository,
                                JuegoDescalificacionRepository descalificacionRepository,
-                               JuegoParticipanteService participanteService) {
+                               JuegoParticipanteService participanteService,
+                               JuegoCampaniaRepository campaniaRepository,
+                               JuegoTableroEstadoRepository tableroEstadoRepository) {
         this.intentoRepository = intentoRepository;
         this.descalificacionRepository = descalificacionRepository;
         this.participanteService = participanteService;
+        this.campaniaRepository = campaniaRepository;
+        this.tableroEstadoRepository = tableroEstadoRepository;
     }
 
     // posicion es null para los descalificados (no ocupan lugar).
@@ -45,6 +58,9 @@ public class JuegoRankingService {
 
     @Transactional(readOnly = true)
     public List<Fila> calcular(Long campaniaId) {
+        if (campaniaRepository.findById(campaniaId).map(c -> c.esTablero()).orElse(false)) {
+            return calcularTablero(campaniaId);
+        }
         Map<Long, String> descalificados = new HashMap<>();
         for (JuegoDescalificacion d : descalificacionRepository.findByCampaniaId(campaniaId)) {
             descalificados.put(d.getParticipanteId(), d.getMotivo());
@@ -75,6 +91,38 @@ public class JuegoRankingService {
             Integer pos = motivo == null ? ++posicion : null;
             filas.add(new Fila(pos, p, aciertosYDias.get(p)[0], tiempos.get(p),
                     aciertosYDias.get(p)[1], primeras.get(p), motivo));
+        }
+        return filas;
+    }
+
+    private List<Fila> calcularTablero(Long campaniaId) {
+        Map<Long, String> descalificados = new HashMap<>();
+        for (JuegoDescalificacion d : descalificacionRepository.findByCampaniaId(campaniaId)) {
+            descalificados.put(d.getParticipanteId(), d.getMotivo());
+        }
+        Map<Long, Integer> dias = new HashMap<>();
+        for (JuegoIntento i : intentoRepository.findByCampaniaId(campaniaId)) {
+            dias.merge(i.getParticipanteId(), 1, Integer::sum);
+        }
+
+        // Solo los que tiraron al menos una vez (elegir personaje no alcanza para entrar al ranking).
+        List<JuegoTableroEstado> estados = new ArrayList<>(tableroEstadoRepository.findByCampaniaId(campaniaId).stream()
+                .filter(e -> e.getTiros() > 0)
+                .toList());
+        estados.sort(Comparator
+                .comparing((JuegoTableroEstado e) -> -e.getPuntos())
+                .thenComparing(e -> e.llegoALaMeta() ? 0 : 1)
+                .thenComparing(JuegoTableroEstado::getTiros)
+                .thenComparing(JuegoTableroEstado::getCreatedAt)
+                .thenComparing(JuegoTableroEstado::getParticipanteId));
+
+        List<Fila> filas = new ArrayList<>();
+        int posicion = 0;
+        for (JuegoTableroEstado e : estados) {
+            String motivo = descalificados.get(e.getParticipanteId());
+            Integer pos = motivo == null ? ++posicion : null;
+            filas.add(new Fila(pos, e.getParticipanteId(), e.getPuntos(), e.getTiros(),
+                    dias.getOrDefault(e.getParticipanteId(), 0), e.getCreatedAt(), motivo));
         }
         return filas;
     }

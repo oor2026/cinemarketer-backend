@@ -52,6 +52,7 @@ import java.util.Map;
  *   POST   /api/admin/juegos/campanias/{id}/ganadores/publicar
  *   POST   /api/admin/juegos/ganadores/{id}/entregado
  *   POST   /api/admin/juegos/ganadores/{id}/pasar-al-suplente      { "motivo": "..." }
+ *   POST   /api/admin/juegos/campanias/{id}/ganadores/sumar-suplente  (suma al siguiente del ranking)
  */
 @RestController
 @RequestMapping("/api/admin/juegos")
@@ -206,6 +207,11 @@ public class AdminJuegosController {
     @PostMapping("/ganadores/{id}/entregado")
     public ResponseEntity<?> marcarEntregado(@PathVariable Long id) {
         return ResponseEntity.ok(cierreService.marcarEntregado(id));
+    }
+
+    @PostMapping("/campanias/{id}/ganadores/sumar-suplente")
+    public ResponseEntity<?> sumarSuplente(@PathVariable Long id) {
+        return ResponseEntity.ok(cierreService.sumarSuplente(id));
     }
 
     @PostMapping("/ganadores/{id}/pasar-al-suplente")

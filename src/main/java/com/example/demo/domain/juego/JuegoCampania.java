@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 public class JuegoCampania {
 
     public static final String TIPO_TRIVIA = "TRIVIA";
+    public static final String TIPO_TABLERO = "TABLERO";
 
     public static final String MODO_CINEMARKETER = "CINEMARKETER";
     public static final String MODO_SIN_REGISTRO = "SIN_REGISTRO";
@@ -152,6 +153,7 @@ public class JuegoCampania {
     public void setBajada(String bajada) { this.bajada = bajada; }
     public String getTipoJuego() { return tipoJuego; }
     public void setTipoJuego(String tipoJuego) { this.tipoJuego = tipoJuego; }
+    public boolean esTablero() { return TIPO_TABLERO.equals(tipoJuego); }
     public String getEstado() { return estado; }
     public void setEstado(String estado) { this.estado = estado; }
     public LocalDateTime getInicio() { return inicio; }
