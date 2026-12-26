@@ -23,4 +23,9 @@ public interface JuegoRespuestaRepository extends JpaRepository<JuegoRespuesta, 
     int marcarRespondida(@Param("id") Long id, @Param("cuando") LocalDateTime cuando,
                          @Param("opcion") Integer opcion, @Param("correcta") Boolean correcta,
                          @Param("tiempoMs") Long tiempoMs);
+
+    // Tablero: las preguntas que un jugador ya vio en esta campaña (para no repetirlas).
+    @Query("select r.preguntaId from JuegoRespuesta r, JuegoIntento i "
+            + "where r.intentoId = i.id and i.campaniaId = :campaniaId and i.participanteId = :participanteId")
+    List<Long> preguntasVistas(@Param("campaniaId") Long campaniaId, @Param("participanteId") Long participanteId);
 }

@@ -63,7 +63,10 @@ public class JuegoCierreService {
                                String estado, String motivo, LocalDateTime notificadoAt,
                                LocalDateTime reclamarHasta, boolean conCuenta) {}
 
-    public record Cierre(String estadoCampania, List<FilaAdmin> ranking, List<GanadorAdmin> ganadores) {}
+    // premiosVacantes: premios que nadie tiene y para los que no queda suplente en espera.
+    // siguienteEnRanking: a quién se sumaría como suplente (null si no queda nadie elegible).
+    public record Cierre(String estadoCampania, List<FilaAdmin> ranking, List<GanadorAdmin> ganadores,
+                         int premiosVacantes, String siguienteEnRanking) {}
 
     public record DescalificarRequest(Long participanteId, String motivo) {}
 
@@ -102,7 +105,17 @@ public class JuegoCierreService {
                     k.email(), g.getRol(), g.getEstado(), g.getMotivo(),
                     g.getNotificadoAt(), g.getReclamarHasta(), k.conCuenta()));
         }
-        return new Cierre(c.getEstado(), ranking, lista);
+        int vacantes = 0;
+        String siguiente = null;
+        if (JuegoCampania.PUBLICADA.equals(c.getEstado()) && !c.esClasificacion()) {
+            vacantes = premiosVacantes(c, ganadores);
+            Fila s = siguienteElegible(c, filas, ganadores);
+            if (s != null) {
+                JuegoParticipante p = participantes.get(s.participanteId());
+                siguiente = contacto(p, usuario(p, usuarios)).nombre();
+            }
+        }
+        return new Cierre(c.getEstado(), ranking, lista, vacantes, siguiente);
     }
 
     // ===================================================================
@@ -148,10 +161,12 @@ public class JuegoCierreService {
             throw new JuegoException(409, "Los ganadores se proponen cuando la campaña ya cerró");
         }
         List<Fila> elegibles = rankingService.calcular(c.getId()).stream()
-                .filter(f -> !f.descalificado() && f.aciertos() > 0)
+                .filter(f -> elegible(c, f))
                 .limit(c.esClasificacion() ? ganadores(c) : ganadores(c) + c.getCantidadSuplentes())
                 .toList();
-        if (elegibles.isEmpty()) throw new JuegoException(409, "No hay participantes con aciertos");
+        if (elegibles.isEmpty()) {
+            throw new JuegoException(409, c.esTablero() ? "No hay participantes en el ranking" : "No hay participantes con aciertos");
+        }
 
         borrarPropuesta(c);
         LocalDateTime ahora = adminService.ahora();
@@ -228,6 +243,38 @@ public class JuegoCierreService {
         return cierre(g.getCampaniaId());
     }
 
+    // Con los ganadores ya publicados, suma como suplente al siguiente del ranking que
+    // todavía no está en la lista. Si hay un premio vacante (el ganador se descartó o
+    // venció y no quedaban suplentes), recibe el aviso en el acto.
+    @Transactional
+    public Cierre sumarSuplente(Long campaniaId) {
+        JuegoCampania c = adminService.buscar(campaniaId);
+        adminService.sincronizarEstado(c);
+        if (!JuegoCampania.PUBLICADA.equals(c.getEstado())) {
+            throw new JuegoException(409, "Solo se suman suplentes con los ganadores ya publicados");
+        }
+        if (c.esClasificacion()) {
+            throw new JuegoException(409, "En una campaña de clasificación no hay suplentes: el sorteo final lo hace el organizador");
+        }
+        List<JuegoGanador> lista = ganadorRepository.findByCampaniaIdOrderByPuestoAsc(c.getId());
+        Fila siguiente = siguienteElegible(c, rankingService.calcular(c.getId()), lista);
+        if (siguiente == null) throw new JuegoException(409, "No queda nadie más en el ranking para sumar");
+        boolean hayVacante = premiosVacantes(c, lista) > 0;
+
+        LocalDateTime ahora = adminService.ahora();
+        JuegoGanador g = new JuegoGanador();
+        g.setCampaniaId(c.getId());
+        g.setParticipanteId(siguiente.participanteId());
+        g.setPuesto(lista.stream().mapToInt(JuegoGanador::getPuesto).max().orElse(0) + 1);
+        g.setRol(JuegoGanador.SUPLENTE);
+        g.setEstado(JuegoGanador.EN_ESPERA);
+        g.setCreatedAt(ahora);
+        ganadorRepository.save(g);
+
+        if (hayVacante) pasarAlSiguiente(c, ahora);
+        return cierre(c.getId());
+    }
+
     // ===================================================================
     // Tarea programada: estados por fecha y plazos vencidos (cada hora)
     // ===================================================================
@@ -257,6 +304,29 @@ public class JuegoCierreService {
     // ===================================================================
     // Auxiliares
     // ===================================================================
+
+    // Quién puede ganar: en la trivia hace falta al menos un acierto; en el tablero alcanza
+    // con estar en el ranking (haber tirado al menos una vez), aunque tenga 0 puntos.
+    private static boolean elegible(JuegoCampania c, Fila f) {
+        return !f.descalificado() && (c.esTablero() || f.aciertos() > 0);
+    }
+
+    private static Fila siguienteElegible(JuegoCampania c, List<Fila> filas, List<JuegoGanador> lista) {
+        Set<Long> yaEstan = new HashSet<>();
+        lista.forEach(g -> yaEstan.add(g.getParticipanteId()));
+        return filas.stream()
+                .filter(f -> elegible(c, f) && !yaEstan.contains(f.participanteId()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    // Premios sin nadie que los tenga (notificado, reclamado o entregado) ni suplente en espera.
+    private static int premiosVacantes(JuegoCampania c, List<JuegoGanador> lista) {
+        long conPremio = lista.stream().filter(g -> JuegoGanador.NOTIFICADO.equals(g.getEstado())
+                || JuegoGanador.RECLAMADO.equals(g.getEstado()) || JuegoGanador.ENTREGADO.equals(g.getEstado())).count();
+        long enEspera = lista.stream().filter(g -> JuegoGanador.EN_ESPERA.equals(g.getEstado())).count();
+        return (int) Math.max(0, ganadores(c) - conPremio - enEspera);
+    }
     private void pasarAlSiguiente(JuegoCampania c, LocalDateTime ahora) {
         ganadorRepository.findByCampaniaIdOrderByPuestoAsc(c.getId()).stream()
                 .filter(x -> JuegoGanador.EN_ESPERA.equals(x.getEstado()))

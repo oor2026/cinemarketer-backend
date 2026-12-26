@@ -4,6 +4,9 @@ import com.example.demo.domain.juego.JuegoCampania;
 import com.example.demo.domain.juego.JuegoCampaniaRepository;
 import com.example.demo.domain.juego.JuegoPregunta;
 import com.example.demo.domain.juego.JuegoPreguntaRepository;
+import com.example.demo.domain.juego.JuegoTableroCasillero;
+import com.example.demo.domain.juego.JuegoTableroCasilleroRepository;
+import com.example.demo.domain.juego.JuegoTableroConfigRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,13 +35,19 @@ public class JuegoAdminService {
 
     private final JuegoCampaniaRepository campaniaRepository;
     private final JuegoPreguntaRepository preguntaRepository;
+    private final JuegoTableroConfigRepository tableroConfigRepository;
+    private final JuegoTableroCasilleroRepository tableroCasilleroRepository;
     private Clock clock = Clock.system(ARGENTINA);
     private Random random = new Random();
 
     public JuegoAdminService(JuegoCampaniaRepository campaniaRepository,
-                             JuegoPreguntaRepository preguntaRepository) {
+                             JuegoPreguntaRepository preguntaRepository,
+                             JuegoTableroConfigRepository tableroConfigRepository,
+                             JuegoTableroCasilleroRepository tableroCasilleroRepository) {
         this.campaniaRepository = campaniaRepository;
         this.preguntaRepository = preguntaRepository;
+        this.tableroConfigRepository = tableroConfigRepository;
+        this.tableroCasilleroRepository = tableroCasilleroRepository;
     }
 
     // Solo para pruebas.
@@ -77,7 +86,22 @@ public class JuegoAdminService {
                                   String premioDescripcion,
                                   String modoAcceso, Boolean pedirNovedades,
                                   Integer cantidadGanadores, String modoResultado,
-                                  Boolean avisarClasificados) {
+                                  Boolean avisarClasificados, String tipoJuego) {
+
+        // Sin el tipo de juego (pedidos viejos): TRIVIA al crear, el actual al editar.
+        public CampaniaRequest(String nombre, String slug, String bajada,
+                               LocalDateTime inicio, LocalDateTime cierre,
+                               Integer preguntasPorDia, Integer segundosPorPregunta,
+                               String premioTexto, String premioImagenUrl, Long rewardId,
+                               Integer cantidadSuplentes, Integer diasParaReclamar,
+                               String basesCondiciones, String fondoUrl, String colorAcento,
+                               String premioDescripcion, String modoAcceso, Boolean pedirNovedades,
+                               Integer cantidadGanadores, String modoResultado, Boolean avisarClasificados) {
+            this(nombre, slug, bajada, inicio, cierre, preguntasPorDia, segundosPorPregunta, premioTexto,
+                    premioImagenUrl, rewardId, cantidadSuplentes, diasParaReclamar, basesCondiciones, fondoUrl,
+                    colorAcento, premioDescripcion, modoAcceso, pedirNovedades, cantidadGanadores, modoResultado,
+                    avisarClasificados, null);
+        }
 
         // Sin el aviso a clasificados (pedidos viejos): se mantiene el actual.
         public CampaniaRequest(String nombre, String slug, String bajada,
@@ -215,10 +239,12 @@ public class JuegoAdminService {
     public JuegoCampania crear(CampaniaRequest req) {
         if (req == null) throw invalido("Faltan los datos de la campaña");
         JuegoCampania c = new JuegoCampania();
-        validarEstructura(req);
+        validarEstructura(req, JuegoCampania.TIPO_TABLERO.equals(req.tipoJuego()));
         validarPresentacion(req);
         exigirInicioFuturo(req.inicio());
         c.setSlug(slugValido(req.slug(), req.nombre(), null));
+        validarTipoJuego(req.tipoJuego());
+        if (req.tipoJuego() != null) c.setTipoJuego(req.tipoJuego());
         validarModoAcceso(req.modoAcceso());
         if (req.modoAcceso() != null) c.setModoAcceso(req.modoAcceso());
         validarResultado(c, req);
@@ -243,7 +269,8 @@ public class JuegoAdminService {
 
         validarPresentacion(req);
         if (estructuraEditable) {
-            validarEstructura(req);
+            String tipo = req.tipoJuego() != null ? req.tipoJuego() : c.getTipoJuego();
+            validarEstructura(req, JuegoCampania.TIPO_TABLERO.equals(tipo));
             if (JuegoCampania.BORRADOR.equals(c.getEstado())) {
                 c.setSlug(slugValido(req.slug(), req.nombre(), c.getId()));
             } else if (req.slug() != null && !req.slug().isBlank() && !slugNormalizado(req.slug()).equals(c.getSlug())) {
@@ -255,7 +282,7 @@ public class JuegoAdminService {
             reacomodarTandas(c);
             // Una campaña programada ya pasó el control de publicar: si el cambio
             // deja días sin su tanda completa, se rechaza (y no se guarda nada).
-            if (cambia && JuegoCampania.PROGRAMADA.equals(c.getEstado())) {
+            if (cambia && JuegoCampania.PROGRAMADA.equals(c.getEstado()) && !c.esTablero()) {
                 TandasResumen t = resumen(c);
                 if (t.diasCompletos() < t.dias().size()) {
                     throw conflicto("Con estas fechas quedarían días sin preguntas (" + t.diasCompletos() + " de "
@@ -264,6 +291,14 @@ public class JuegoAdminService {
             }
         } else if (cambiaEstructura(c, req)) {
             throw conflicto("La campaña ya empezó: no se pueden cambiar las fechas, las preguntas por día ni el tiempo por pregunta");
+        }
+        // Trivia o tablero: solo en borrador.
+        validarTipoJuego(req.tipoJuego());
+        if (req.tipoJuego() != null && !req.tipoJuego().equals(c.getTipoJuego())) {
+            if (!JuegoCampania.BORRADOR.equals(c.getEstado())) {
+                throw conflicto("El tipo de juego (trivia o tablero) solo se cambia en borrador");
+            }
+            c.setTipoJuego(req.tipoJuego());
         }
         // Con o sin registro: solo en borrador, antes de que alguien se anote o juegue.
         validarModoAcceso(req.modoAcceso());
@@ -306,9 +341,13 @@ public class JuegoAdminService {
         if (vacio(c.getBasesCondiciones())) faltan.add("las bases y condiciones");
         if (vacio(c.getPremioTexto())) faltan.add("el premio");
         if (!c.getCierre().isAfter(ahora())) faltan.add("una fecha de cierre futura");
-        TandasResumen t = resumen(c);
-        if (t.diasCompletos() < t.dias().size()) {
-            faltan.add("completar las tandas (" + t.diasCompletos() + " de " + t.dias().size() + " días completos)");
+        if (c.esTablero()) {
+            faltan.addAll(faltanEnTablero(c));
+        } else {
+            TandasResumen t = resumen(c);
+            if (t.diasCompletos() < t.dias().size()) {
+                faltan.add("completar las tandas (" + t.diasCompletos() + " de " + t.dias().size() + " días completos)");
+            }
         }
         if (!faltan.isEmpty()) throw conflicto("Para publicar falta: " + String.join(", ", faltan));
 
@@ -615,13 +654,20 @@ public class JuegoAdminService {
     // ===================================================================
     // Validaciones y aplicación de campos
     // ===================================================================
-    private void validarEstructura(CampaniaRequest req) {
+    // En el tablero, las preguntas por día no se usan y el tiempo por pregunta se define
+    // en la pestaña Tablero: si no vienen, se dejan como están.
+    private void validarEstructura(CampaniaRequest req, boolean tablero) {
         if (req.inicio() == null || req.cierre() == null) throw invalido("Faltan las fechas de inicio y cierre");
         if (!req.cierre().isAfter(req.inicio())) throw invalido("El cierre tiene que ser posterior al inicio");
         long dias = req.cierre().toLocalDate().toEpochDay() - req.inicio().toLocalDate().toEpochDay() + 1;
         if (dias > 90) throw invalido("Una campaña dura como máximo 90 días");
-        entre(req.preguntasPorDia(), 1, 30, "Las preguntas por día");
-        entre(req.segundosPorPregunta(), 5, 120, "El tiempo por pregunta (en segundos)");
+        if (!tablero || req.preguntasPorDia() != null) entre(req.preguntasPorDia(), 1, 30, "Las preguntas por día");
+        if (!tablero || req.segundosPorPregunta() != null) entre(req.segundosPorPregunta(), 5, 120, "El tiempo por pregunta (en segundos)");
+    }
+
+    // Para que el tablero guarde el tiempo por pregunta, que vive en la campaña.
+    public void guardarCampania(JuegoCampania c) {
+        campaniaRepository.save(c);
     }
 
     // Si el inicio ya pasó, el primer día arranca bloqueado y sin preguntas.
@@ -659,6 +705,29 @@ public class JuegoAdminService {
         }
     }
 
+    private static void validarTipoJuego(String tipo) {
+        if (tipo != null && !JuegoCampania.TIPO_TRIVIA.equals(tipo) && !JuegoCampania.TIPO_TABLERO.equals(tipo)) {
+            throw invalido("Tipo de juego desconocido: tiene que ser trivia o tablero");
+        }
+    }
+
+    // Tablero: tiene que estar configurado y, si hay casilleros de pregunta,
+    // el banco necesita al menos tantas preguntas como casilleros de pregunta.
+    private List<String> faltanEnTablero(JuegoCampania c) {
+        List<String> faltan = new ArrayList<>();
+        if (tableroConfigRepository.findById(c.getId()).isEmpty()) {
+            faltan.add("configurar el tablero");
+            return faltan;
+        }
+        long casillerosPregunta = tableroCasilleroRepository.countByCampaniaIdAndTipo(c.getId(), JuegoTableroCasillero.PREGUNTA);
+        long banco = preguntaRepository.countByCampaniaId(c.getId());
+        if (casillerosPregunta > 0 && banco < casillerosPregunta) {
+            faltan.add("cargar preguntas para los casilleros de pregunta (hay " + banco + " y el tablero tiene "
+                    + casillerosPregunta + " casilleros de pregunta)");
+        }
+        return faltan;
+    }
+
     private static void validarModoAcceso(String modo) {
         if (modo != null && !JuegoCampania.MODO_CINEMARKETER.equals(modo) && !JuegoCampania.MODO_SIN_REGISTRO.equals(modo)) {
             throw invalido("Modo de acceso desconocido");
@@ -668,8 +737,8 @@ public class JuegoAdminService {
     private void aplicarEstructura(JuegoCampania c, CampaniaRequest req) {
         c.setInicio(req.inicio());
         c.setCierre(req.cierre());
-        c.setPreguntasPorDia(req.preguntasPorDia());
-        c.setSegundosPorPregunta(req.segundosPorPregunta());
+        if (req.preguntasPorDia() != null) c.setPreguntasPorDia(req.preguntasPorDia());
+        if (req.segundosPorPregunta() != null) c.setSegundosPorPregunta(req.segundosPorPregunta());
     }
 
     private void aplicarPresentacion(JuegoCampania c, CampaniaRequest req) {

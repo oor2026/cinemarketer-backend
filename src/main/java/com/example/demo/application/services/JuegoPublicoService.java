@@ -83,7 +83,7 @@ public class JuegoPublicoService {
                                   String basesCondiciones, String fondoUrl, String colorAcento,
                                   String bannerMobileUrl, String fondoLateralUrl, String premioDescripcion,
                                   String modoAcceso, boolean pedirNovedades, int cantidadGanadores,
-                                  String modoResultado) {}
+                                  String modoResultado, String tipoJuego) {}
 
     public record GanadorPublico(int puesto, String nombre, String avatar, String rol, boolean tienePremio) {}
 
@@ -196,6 +196,7 @@ public class JuegoPublicoService {
     @Transactional
     public Partida iniciar(String slug, User usuario, String token) {
         JuegoCampania c = buscarVisible(slug);
+        exigirTrivia(c);
         exigirEnJuego(c);
         JuegoParticipante yo = jugador(c, usuario, token, true);
         exigirNoDescalificado(c, yo);
@@ -229,6 +230,7 @@ public class JuegoPublicoService {
     public Respuesta responder(String slug, User usuario, String token, ResponderRequest req) {
         if (req == null || req.preguntaId() == null) throw new JuegoException(400, "Falta la pregunta");
         JuegoCampania c = buscarVisible(slug);
+        exigirTrivia(c);
         LocalDateTime ahora = adminService.ahora();
         if (ahora.isAfter(c.getCierre().plus(Duration.ofMillis(GRACIA_MS)))) {
             throw new JuegoException(409, "La campaña ya cerró");
@@ -391,7 +393,7 @@ public class JuegoPublicoService {
 
     // Quién juega: sin registro, el del token; con cuenta, el participante del usuario
     // (se crea al iniciar la primera partida).
-    private JuegoParticipante jugador(JuegoCampania c, User usuario, String token, boolean crear) {
+    JuegoParticipante jugador(JuegoCampania c, User usuario, String token, boolean crear) {
         if (c.sinRegistro()) {
             JuegoParticipante p = participanteService.porToken(c, token);
             if (p == null) throw new JuegoException(401, "Anotate con tu nombre y email para jugar");
@@ -404,7 +406,7 @@ public class JuegoPublicoService {
         return p;
     }
 
-    private JuegoParticipante jugadorOpcional(JuegoCampania c, User usuario, String token) {
+    JuegoParticipante jugadorOpcional(JuegoCampania c, User usuario, String token) {
         return c.sinRegistro() ? participanteService.porToken(c, token) : participanteService.deUsuario(c, usuario);
     }
 
@@ -420,7 +422,7 @@ public class JuegoPublicoService {
         return c;
     }
 
-    private void exigirEnJuego(JuegoCampania c) {
+    void exigirEnJuego(JuegoCampania c) {
         switch (c.getEstado()) {
             case JuegoCampania.ACTIVA -> { }
             case JuegoCampania.PROGRAMADA -> throw new JuegoException(409, "La actividad todavía no empezó");
@@ -428,10 +430,15 @@ public class JuegoPublicoService {
         }
     }
 
-    private void exigirNoDescalificado(JuegoCampania c, JuegoParticipante yo) {
+    void exigirNoDescalificado(JuegoCampania c, JuegoParticipante yo) {
         if (descalificacionRepository.findByCampaniaIdAndParticipanteId(c.getId(), yo.getId()).isPresent()) {
             throw new JuegoException(403, "Tu participación en esta actividad fue anulada. Escribinos a soporte si creés que es un error.");
         }
+    }
+
+    // La partida de preguntas es solo para trivias (el tablero tiene sus propios endpoints).
+    private static void exigirTrivia(JuegoCampania c) {
+        if (c.esTablero()) throw new JuegoException(409, "Esta actividad es un tablero: se juega tirando el dado");
     }
 
     // Cuándo sale la próxima tanda: el inicio si todavía no empezó, o la
@@ -456,6 +463,7 @@ public class JuegoPublicoService {
                 c.getModoAcceso() == null ? JuegoCampania.MODO_CINEMARKETER : c.getModoAcceso(),
                 Boolean.TRUE.equals(c.getPedirNovedades()),
                 c.getCantidadGanadores() == null ? 1 : c.getCantidadGanadores(),
-                c.getModoResultado() == null ? JuegoCampania.RESULTADO_PREMIO : c.getModoResultado());
+                c.getModoResultado() == null ? JuegoCampania.RESULTADO_PREMIO : c.getModoResultado(),
+                c.getTipoJuego() == null ? JuegoCampania.TIPO_TRIVIA : c.getTipoJuego());
     }
 }
