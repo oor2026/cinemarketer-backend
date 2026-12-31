@@ -57,4 +57,12 @@ public interface SeriesReviewRepository extends JpaRepository<SeriesReview, Long
             "GROUP BY FUNCTION('DATE', sr.createdAt) ORDER BY date")
     List<Object[]> getDailyVoteCount(@org.springframework.data.repository.query.Param("start") java.time.LocalDateTime start,
                                      @org.springframework.data.repository.query.Param("end") java.time.LocalDateTime end);
+
+    // Votos (like/dislike) emitidos desde "desde" para un lote de series.
+    // Filas [seriesId, cantidad]; las series sin votos en el período no aparecen.
+    @org.springframework.data.jpa.repository.Query("SELECT sr.seriesId, COUNT(sr) FROM SeriesReview sr " +
+            "WHERE sr.seriesId IN :ids AND sr.vote IS NOT NULL AND sr.createdAt >= :desde " +
+            "GROUP BY sr.seriesId")
+    List<Object[]> countVotosDesdePorSerie(@org.springframework.data.repository.query.Param("ids") java.util.Collection<Long> ids,
+                                           @org.springframework.data.repository.query.Param("desde") java.time.LocalDateTime desde);
 }

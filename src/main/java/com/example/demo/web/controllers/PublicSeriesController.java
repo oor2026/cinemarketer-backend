@@ -102,6 +102,29 @@ public class PublicSeriesController {
     }
 
     /**
+     * Cuántos votos (like/dislike) se emitieron HOY (día de Buenos Aires) en un lote de series.
+     * GET /api/public/series/votes-today?ids=1,2,3
+     * Responde { "1": 14, "2": 0, "3": 7 } (todas las ids pedidas, con 0 si no hubo votos).
+     */
+    @GetMapping("/votes-today")
+    public ResponseEntity<Map<Long, Long>> getVotosHoy(@RequestParam List<Long> ids) {
+        Map<Long, Long> resultado = new java.util.HashMap<>();
+        List<Long> lote = ids == null ? List.<Long>of()
+                : ids.stream().filter(java.util.Objects::nonNull).distinct().limit(200).toList();
+        if (lote.isEmpty()) return ResponseEntity.ok(resultado);
+        lote.forEach(id -> resultado.put(id, 0L));
+
+        java.time.ZoneId ba = java.time.ZoneId.of("America/Argentina/Buenos_Aires");
+        java.time.LocalDateTime desde = java.time.LocalDate.now(ba).atStartOfDay(ba)
+                .withZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDateTime();
+
+        for (Object[] fila : seriesReviewRepository.countVotosDesdePorSerie(lote, desde)) {
+            resultado.put(((Number) fila[0]).longValue(), ((Number) fila[1]).longValue());
+        }
+        return ResponseEntity.ok(resultado);
+    }
+
+    /**
      * Comentarios públicos (solo no-spoiler, sin necesidad de login)
      * GET /api/public/series/{id}/comments?page=0&size=10
      */
