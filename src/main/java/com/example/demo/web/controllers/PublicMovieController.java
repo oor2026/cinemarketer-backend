@@ -101,6 +101,31 @@ public class PublicMovieController {
     }
 
     /**
+     * Cuántos votos (like/dislike) se emitieron HOY (día de Buenos Aires) en un lote de películas.
+     * GET /api/public/movies/votes-today?ids=1,2,3
+     * Responde { "1": 14, "2": 0, "3": 7 } (todas las ids pedidas, con 0 si no hubo votos).
+     */
+    @GetMapping("/votes-today")
+    public ResponseEntity<Map<Long, Long>> getVotosHoy(@RequestParam List<Long> ids) {
+        Map<Long, Long> resultado = new java.util.HashMap<>();
+        List<Long> lote = ids == null ? List.<Long>of()
+                : ids.stream().filter(java.util.Objects::nonNull).distinct().limit(200).toList();
+        if (lote.isEmpty()) return ResponseEntity.ok(resultado);
+        lote.forEach(id -> resultado.put(id, 0L));
+
+        // Inicio del día en Buenos Aires, expresado en la zona del servidor
+        // (created_at se guarda con LocalDateTime.now() de la zona del servidor).
+        java.time.ZoneId ba = java.time.ZoneId.of("America/Argentina/Buenos_Aires");
+        java.time.LocalDateTime desde = java.time.LocalDate.now(ba).atStartOfDay(ba)
+                .withZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDateTime();
+
+        for (Object[] fila : reviewRepository.countVotosDesdePorTarget(ReviewType.MOVIE, lote, desde)) {
+            resultado.put(((Number) fila[0]).longValue(), ((Number) fila[1]).longValue());
+        }
+        return ResponseEntity.ok(resultado);
+    }
+
+    /**
      * Comentarios públicos no-spoiler
      * GET /api/public/movies/{id}/comments?page=0&size=10
      */

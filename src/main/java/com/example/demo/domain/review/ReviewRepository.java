@@ -145,4 +145,14 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     @Query("SELECT r.targetId FROM Review r WHERE r.user.id = :userId AND r.reviewType = :reviewType")
     List<Long> findTargetIdsByUserIdAndReviewType(@Param("userId") Long userId, @Param("reviewType") ReviewType reviewType);
 
+    // Votos (like/dislike) emitidos desde "desde" para un lote de películas.
+    // Filas [targetId, cantidad]; las películas sin votos en el período no aparecen.
+    @Query("SELECT r.targetId, COUNT(r) FROM Review r " +
+            "WHERE r.reviewType = :reviewType AND r.targetId IN :ids " +
+            "AND r.vote IS NOT NULL AND r.createdAt >= :desde " +
+            "GROUP BY r.targetId")
+    List<Object[]> countVotosDesdePorTarget(@Param("reviewType") ReviewType reviewType,
+                                            @Param("ids") java.util.Collection<Long> ids,
+                                            @Param("desde") LocalDateTime desde);
+
 }
